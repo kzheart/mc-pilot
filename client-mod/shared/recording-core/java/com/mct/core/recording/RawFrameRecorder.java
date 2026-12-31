@@ -420,6 +420,19 @@ public final class RawFrameRecorder {
                 if ((end == 0 || holdback != 0) && wait > 0) {
                     LockSupport.parkNanos(this, Math.min(wait, TimeUnit.MILLISECONDS.toNanos(50))); continue;
                 }
+                // A fenced GPU copy claimed this slot but may complete just after its
+                // deadline. Give it at most one interval before repeating the previous
+                // image. A submission wakes this thread. Never delay sparse slots,
+                // draining on stop, or audio sessions with their own holdback.
+                if (end == 0 && holdback == 0 && last.slot < index && sampledSlot.get() >= index
+                        && frames.isEmpty()) {
+                    long grace = Math.min(TimeUnit.MILLISECONDS.toNanos(33), 1000000000L / fps);
+                    long remaining = deadline + grace - System.nanoTime();
+                    if (remaining > 0) {
+                        LockSupport.parkNanos(this, remaining);
+                        continue;
+                    }
+                }
                 Frame next;
                 while ((next = frames.peek()) != null && next.slot <= index) {
                     next = takeFrame(); if (next == null) break;

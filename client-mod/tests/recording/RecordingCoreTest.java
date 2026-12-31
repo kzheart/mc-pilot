@@ -142,6 +142,22 @@ public final class RecordingCoreTest {
             check(r.stop(20).finalized && r.acquireFrame() == null, "Stop not idempotent");
             Files.write(directory.resolve("cfr-expected.txt"), (s.encoded + "\n" + s.elapsedSeconds + "\n").getBytes(StandardCharsets.UTF_8));
         }});
+        test("late asynchronous readback keeps its claimed silent CFR slot", new Checked() { public void run() throws Exception {
+            RawFrameRecorder r = RawFrameRecorder.start(directory.resolve("readback.mp4"), 32, 24, 10);
+            capture(r, 255, 0, 0);
+            long boundary = FrameTimeline.deadline(r.getStartNanos(), 1, 10);
+            long timestamp = boundary - TimeUnit.MILLISECONDS.toNanos(10);
+            while (System.nanoTime() < timestamp) Thread.sleep(1);
+            check(r.sampleDue(timestamp), "Could not claim second slot");
+            byte[] pending = r.acquireFrame();
+            paint(pending, 0, 255, 0);
+            while (System.nanoTime() < boundary + TimeUnit.MILLISECONDS.toNanos(7)) Thread.sleep(1);
+            check(r.submitFrame(pending, timestamp), "Late callback refused");
+            capture(r, 0, 0, 255);
+            RawFrameRecorder.Snapshot s = r.stop(5000);
+            check(s.finalized && s.captured == 3 && s.encoded == 3 && s.duplicate == 0 && s.dropped == 0,
+                    "Lost an in-flight frame: " + s.toMap());
+        }});
         test("pool pressure and frame ownership stay bounded", new Checked() { public void run() throws Exception {
             final RawFrameRecorder r = RawFrameRecorder.start(directory.resolve("pool.mp4"), 32, 24, 30);
             final byte[][] buffers = new byte[RawFrameRecorder.POOL_SIZE][];
