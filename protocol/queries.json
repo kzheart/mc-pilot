@@ -2,6 +2,12 @@
   "schemaVersion": 1,
   "queries": [
     {
+      "name": "motion.status",
+      "params": [],
+      "description": "Read motion capability and the active or last run.",
+      "requiresWorld": false
+    },
+    {
       "name": "recording.status",
       "params": [],
       "description": "Read native recorder state, FFmpeg capability, native dimensions, actual captured fps and CFR target; no world required",

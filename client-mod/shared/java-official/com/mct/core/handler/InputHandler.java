@@ -6,6 +6,7 @@ import com.mct.core.concurrent.TemporaryInputLeases;
 import com.mct.core.concurrent.TemporaryInputLeases.Scope;
 import com.mct.core.input.KeyboardInputBridge;
 import com.mct.core.input.MouseInputBridge;
+import com.mct.core.motion.MoveKey;
 import com.mct.core.state.ClientStateTracker;
 import com.mct.core.util.ActionException;
 import com.mct.mixin.KeyBindingAccessor;
@@ -291,6 +292,19 @@ public final class InputHandler extends ActionHandler {
         String button = normalizeMouseButton(name);
         int code = "left".equals(button) ? GLFW.GLFW_MOUSE_BUTTON_LEFT : "right".equals(button) ? GLFW.GLFW_MOUSE_BUTTON_RIGHT : GLFW.GLFW_MOUSE_BUTTON_MIDDLE;
         acquireInputBinding(scope, new InputBinding(button, null, code, null));
+    }
+
+    /** Game thread only. Motion holds share physical identity, baseline and release with input commands. */
+    public void acquireMotionKey(Scope scope, MoveKey key) {
+        acquireMovementKey(scope, switch (key) {
+            case FORWARD -> client.options.keyUp;
+            case BACK -> client.options.keyDown;
+            case LEFT -> client.options.keyLeft;
+            case RIGHT -> client.options.keyRight;
+            case JUMP -> client.options.keyJump;
+            case SNEAK -> client.options.keyShift;
+            case SPRINT -> client.options.keySprint;
+        });
     }
 
     private void acquireMovementKey(Scope scope, KeyMapping key) {

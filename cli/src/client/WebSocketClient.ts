@@ -18,8 +18,13 @@ export class WebSocketClient {
     action: string,
     params: Record<string, unknown> = {},
     timeoutSeconds = 10,
+    signal?: AbortSignal,
   ) {
-    return this.exchange(timeoutSeconds, { id: randomUUID(), action, params });
+    return this.exchange(
+      timeoutSeconds,
+      { id: randomUUID(), action, params },
+      signal,
+    );
   }
 
   async ping(timeoutSeconds = 10) {
@@ -29,7 +34,11 @@ export class WebSocketClient {
 
   // One owner for the whole socket lifecycle: no gap between the handshake and
   // response listeners, and every terminal event clears the same timeout.
-  private exchange(timeoutSeconds: number, request?: WsRequest) {
+  private exchange(
+    timeoutSeconds: number,
+    request?: WsRequest,
+    signal?: AbortSignal,
+  ) {
     if (
       !Number.isFinite(timeoutSeconds) ||
       timeoutSeconds <= 0 ||
@@ -57,6 +66,7 @@ export class WebSocketClient {
       ) => {
         if (settled) return;
         settled = true;
+        signal?.removeEventListener("abort", abort);
         clearTimeout(timeout);
         reject(
           new MctError(
@@ -100,6 +110,7 @@ export class WebSocketClient {
       const succeed = (response?: unknown) => {
         if (settled) return;
         settled = true;
+        signal?.removeEventListener("abort", abort);
         clearTimeout(timeout);
         resolve(response);
         socket.close();
@@ -194,7 +205,10 @@ export class WebSocketClient {
         );
       });
 
-      armTimeout();
+      const abort = () => fail("ABORTED", "WebSocket request cancelled");
+      signal?.addEventListener("abort", abort, { once: true });
+      if (signal?.aborted) abort();
+      else armTimeout();
     });
   }
 }

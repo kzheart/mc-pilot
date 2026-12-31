@@ -28,6 +28,28 @@
   },
   "actions": [
     {
+      "name": "motion.play",
+      "params": [
+        "runId",
+        "style",
+        "timeoutMs",
+        "stallAbortMs",
+        "abortOnManualInput",
+        "recordTrace",
+        "steps"
+      ],
+      "description": "Play up to 64 sequential stages, optionally with parallel tracks. Wait for completion or abort.",
+      "requiresWorld": true
+    },
+    {
+      "name": "motion.stop",
+      "params": [
+        "runId"
+      ],
+      "description": "Stop the active motion if any, optionally restricted to one runId.",
+      "requiresWorld": false
+    },
+    {
       "name": "recording.start",
       "params": [
         "name",

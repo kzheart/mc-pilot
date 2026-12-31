@@ -23,6 +23,7 @@ import { createImageCommand } from "./commands/image.js";
 import { createInputCommand } from "./commands/input.js";
 import { createInventoryCommand } from "./commands/inventory.js";
 import { createLookCommand } from "./commands/look.js";
+import { createMotionCommand } from "./commands/motion.js";
 import { createMoveCommand } from "./commands/move.js";
 import { createPositionCommand } from "./commands/position.js";
 import { createResourcepackCommand } from "./commands/resourcepack.js";
@@ -114,6 +115,7 @@ export function buildProgram() {
   // Game interaction commands
   program.addCommand(createChatCommand());
   program.addCommand(createInputCommand());
+  program.addCommand(createMotionCommand());
   program.addCommand(createMoveCommand());
   program.addCommand(createLookCommand());
   program.addCommand(createPositionCommand());

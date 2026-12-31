@@ -219,3 +219,46 @@ test("recording protocol permits only bounded capture controls and preserves tru
   assert.match(document.recording.statusFields.fps, /not measured capture/);
   assert.match(document.recording.lifecycle.socketDisconnect, /outlives/);
 });
+
+test("motion requires live controller delegation and explicit unsupported legacy dispatch", async (t) => {
+  const { root, families } = await fixture(t);
+  for (const key of ["actions", "queries"]) {
+    const file = path.join(root, "protocol", key + ".json");
+    const doc = JSON.parse(await readFile(file, "utf8"));
+    for (const name of key === "actions" ? ["motion.play", "motion.stop"] : ["motion.status"]) {
+      doc[key].push({ name, params: [] });
+    }
+    await writeFile(file, JSON.stringify(doc));
+  }
+  await syncPackagedProtocol(root);
+  const core = "client-mod/shared/motion-core/java/com/mct/core/motion";
+  await mkdir(path.join(root, core), { recursive: true });
+  await writeFile(path.join(root, core, "MotionController.java"),
+    'case "motion.play": case "motion.stop": case "motion.status": case "input.click":');
+  const delegate = "return MotionController.getInstance().handle(action, params);";
+  for (const family of families) {
+    await writeFile(path.join(root, family.directory, "Motion.java"), family.name === "official" ? "// " + delegate : delegate);
+  }
+  let report = await checkProtocolSync(root, families);
+  assert.equal(report.handlers[0].success, true);
+  assert.deepEqual(report.handlers[1].missingInJava, ["motion.play", "motion.status", "motion.stop"]);
+  assert.equal(report.handlers[2].success, false);
+  const file = path.join(root, families[2].directory, "Motion.java");
+  const legacy = 'router.register(new MotionActions(), "motion."); case "motion.status": status.put("supported", false); case "motion.play": case "motion.stop": throw new LegacyActionException("MOTION_UNSUPPORTED", reason);';
+  await writeFile(file, legacy);
+  await writeFile(path.join(root, families[1].directory, "Motion.java"), delegate);
+  assert.equal((await checkProtocolSync(root, families)).success, true);
+  await writeFile(file, legacy.replace("false", "true").replace("MOTION_UNSUPPORTED", "INVALID_ACTION"));
+  report = await checkProtocolSync(root, families);
+  assert.deepEqual(report.handlers[2].missingInJava, ["motion.play", "motion.status", "motion.stop"]);
+});
+
+test("motion.status is a query only and all motion failures have an exit code", async () => {
+  const read = async (key) => JSON.parse(await readFile(path.join(ROOT, "protocol", key + ".json"), "utf8"))[key];
+  assert.deepEqual((await read("actions")).filter(a => a.name.startsWith("motion.")).map(a => a.name), ["motion.play", "motion.stop"]);
+  assert.deepEqual((await read("queries")).filter(a => a.name.startsWith("motion.")).map(a => a.name), ["motion.status"]);
+  const errors = await read("errors");
+  for (const name of ["UNSUPPORTED", "ALREADY_ACTIVE", "ACTIVE", "INVALID_PLAN", "ABORTED", "TARGET_UNAVAILABLE", "EXPECTATION_TIMEOUT"]) {
+    assert.ok(errors.some(e => e.code === "MOTION_" + name && e.exitCode > 0));
+  }
+});

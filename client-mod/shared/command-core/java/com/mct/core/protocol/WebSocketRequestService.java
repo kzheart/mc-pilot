@@ -28,6 +28,11 @@ public final class WebSocketRequestService<K> implements AutoCloseable {
         Map<String, Object> execute(String action, Map<String, Object> params) throws Exception;
     }
 
+    /** Optional adapter-owned context. Never serialize an exception or its whole report. */
+    public interface DetailedFailure {
+        Map<String, Object> getDetails();
+    }
+
     public static final class Events {
         public final int count;
         public final String lastType;
@@ -123,11 +128,25 @@ public final class WebSocketRequestService<K> implements AutoCloseable {
                 String phase = failure.getCode() == ConnectionRequestDispatcher.FailureCode.BUSY
                     ? "admission" : failure.isStarted() ? "execution" : "queue";
                 Map<String, Object> detail = details(phase, failure.isResultUnknown());
-                // Keep existing errors unchanged; recording failures include bounded, actionable context.
+                // Preserve the original error envelope and whitelist only bounded diagnostics.
                 Throwable cause = failure.getCause();
-                if (code.startsWith("RECORDING_") && cause != null && cause.getMessage() != null) {
+                if ((code.startsWith("RECORDING_") || code.startsWith("MOTION_"))
+                        && cause != null && cause.getMessage() != null) {
                     String message = cause.getMessage();
                     detail.put("message", message.length() > 1024 ? message.substring(0, 1024) : message);
+                }
+                if (code.startsWith("MOTION_") && cause instanceof DetailedFailure) {
+                    Map<String, Object> report = ((DetailedFailure) cause).getDetails();
+                    for (String key : new String[]{"interactionTriggered", "cursorClicked", "abortReason",
+                            "state", "runId", "completedSteps", "totalSteps", "elapsedMs"}) {
+                        Object value = report.get(key);
+                        if (value instanceof String) {
+                            String text = (String) value;
+                            detail.put(key, text.substring(0, Math.min(256, text.length())));
+                        } else if (value instanceof Boolean || value instanceof Integer || value instanceof Long) {
+                            detail.put(key, value);
+                        }
+                    }
                 }
                 send.accept(response(requestId, false, null, code, detail));
             });

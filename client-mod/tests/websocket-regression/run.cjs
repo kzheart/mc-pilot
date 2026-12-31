@@ -118,7 +118,45 @@ async function main() {
   const normalError = await other.request('test.normalError');
   checkError(normalError, 'NOT_IN_WORLD', 'execution', true);
   assert.deepEqual(normalError.details, { phase: 'execution', resultUnknown: true });
-  pass('recording-only bounded error details preserve ordinary errors');
+  pass('bounded recording details preserve ordinary errors');
+
+  const motion = await other.request('motion.status');
+  if (variant === 'legacy') {
+    assert.deepEqual(motion.data, { supported: false, active: false, state: 'unsupported',
+      reason: 'Motion engine is not supported on Forge 1.12.2' });
+    for (const action of ['motion.play', 'motion.stop']) {
+      const failure = await other.request(action);
+      checkError(failure, 'MOTION_UNSUPPORTED', 'execution', true);
+      assert.match(failure.details.message, /Forge 1.12.2/);
+    }
+  } else {
+    assert.equal(motion.data.supported, true);
+    const invalid = await other.request('motion.play', { ['x'.repeat(1500)]: 1 });
+    checkError(invalid, 'MOTION_INVALID_PLAN', 'execution', true);
+    assert.equal(invalid.details.message.length, 1024);
+    const plan = { runId: 'test-motion', recordTrace: true, steps: [{ action: 'wait', durationMs: 1000 }] };
+    const play = first.send('motion.play', plan);
+    async function waitForActive(expected) {
+      const deadline = Date.now() + 900;
+      while ((await other.request('motion.status')).data.active !== expected) {
+        assert.ok(Date.now() < deadline, 'motion activity did not change');
+      }
+    }
+    await waitForActive(true);
+    assert.equal((await other.request('motion.stop')).data.active, false);
+    const failure = await first.response(play);
+    checkError(failure, 'MOTION_ABORTED', 'execution', true);
+    assert.deepEqual(failure.details, { phase: 'execution', resultUnknown: true, message: 'STOPPED',
+      abortReason: 'STOPPED', state: 'aborted', runId: plan.runId, completedSteps: 0, totalSteps: 1,
+      elapsedMs: 0, interactionTriggered: false, cursorClicked: false });
+    const dying = await connect();
+    dying.send('motion.play', plan);
+    await waitForActive(true);
+    await dying.close('terminate');
+    await waitForActive(false);
+    assert.equal((await other.request('motion.status')).data.abortReason, 'DISCONNECTED');
+  }
+  pass('motion capability, cancellation and bounded diagnostics');
 
   const busyBlock = first.send('test.block', { token: 'busy-block' });
   await line('ACTION busy-block');

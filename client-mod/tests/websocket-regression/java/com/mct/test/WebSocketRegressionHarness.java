@@ -46,6 +46,12 @@ public final class WebSocketRegressionHarness {
     }
 
     public static Map<String, Object> execute(String action, Map<String, Object> params) throws Exception {
+        if (action.startsWith("motion.")) {
+            try { return com.mct.core.motion.MotionController.getInstance().handle(action, params); }
+            catch (com.mct.core.motion.MotionException failure) {
+                throw new com.mct.core.util.ActionException(failure.getCode(), failure.getMessage(), failure.getDetails());
+            }
+        }
         if (action.equals("test.recordingError")) {
             String message = "Requested 1920x1080 but the native framebuffer is 1280x720";
             if (legacyMode) throw new com.mct.legacy.LegacyActionException("RECORDING_FRAMEBUFFER_MISMATCH", message);
@@ -108,6 +114,7 @@ public final class WebSocketRegressionHarness {
         legacyMode = legacy;
         if (legacy) {
             ActionRouter router = new ActionRouter();
+            router.register(new com.mct.legacy.MotionActions(), "motion.");
             router.register((action, params) -> {
                 try { return execute(action, GSON.fromJson(params, PARAMS)); }
                 catch (RuntimeException failure) { throw failure; }

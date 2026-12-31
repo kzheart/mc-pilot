@@ -18,12 +18,14 @@ export const HANDLER_FAMILIES = [
     directory: "client-mod/shared/java/com/mct/core/handler",
     unsupportedActions: { ...PLANNED_ACTIONS },
     sharedRecording: true,
+    sharedMotion: true,
   },
   {
     name: "official",
     directory: "client-mod/shared/java-official/com/mct/core/handler",
     unsupportedActions: { ...PLANNED_ACTIONS },
     sharedRecording: true,
+    sharedMotion: true,
   },
   {
     name: "legacy",
@@ -35,14 +37,20 @@ export const HANDLER_FAMILIES = [
 
 const RECORDING_DIRECTORY = "client-mod/shared/recording-core/java/com/mct/core/recording";
 
+const MOTION_CONTROLLER = "client-mod/shared/motion-core/java/com/mct/core/motion/MotionController.java";
+
 const ACTION_NAME = "[a-z]+\\.[a-z0-9]+(?:[.-][a-z0-9]+)*";
 
-/** Read literal dispatch names, not arbitrary strings or commented-out code. */
-export function extractHandlerActions(source) {
-  const uncommented = source.replace(
+function stripComments(source) {
+  return source.replace(
     /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g,
     (token) => token.startsWith("//") || token.startsWith("/*") ? " " : token,
   );
+}
+
+/** Read literal dispatch names, not arbitrary strings or commented-out code. */
+export function extractHandlerActions(source) {
+  const uncommented = stripComments(source);
   const actions = new Set();
   const cases = /\bcase\s+("(?:\\.|[^"\\])*"(?:\s*,\s*"(?:\\.|[^"\\])*")*)\s*(?:->|:)/g;
   for (const match of uncommented.matchAll(cases)) {
@@ -148,9 +156,27 @@ export async function checkProtocolSync(root, families = HANDLER_FAMILIES) {
     const javaActions = new Set();
     const source = (await Promise.all(files.map((file) => readFile(path.join(directory, file), "utf8")))).join("\n");
     for (const action of extractHandlerActions(source)) javaActions.add(action);
+    const dispatch = stripComments(source);
+    if (family.sharedMotion && /\bMotionController\s*\.\s*getInstance\s*\(\s*\)\s*\.\s*handle\s*\(/.test(dispatch)) {
+      const controller = await readFile(path.join(root, MOTION_CONTROLLER), "utf8");
+      for (const action of extractHandlerActions(controller)) {
+        // The concurrency policy also names commands. Only count motion routes.
+        if (action.startsWith("motion.")) javaActions.add(action);
+      }
+    }
+    if (family.name === "legacy" && protocolActions.has("motion.status")) {
+      const registered = /register\s*\(\s*new\s+MotionActions\s*\(\s*\)\s*,\s*"motion\."\s*\)/.test(dispatch);
+      if (!registered || !/case\s+"motion\.status"\s*:[^}]*?"supported"\s*,\s*false/.test(dispatch)) {
+        javaActions.delete("motion.status");
+      }
+      if (!registered || !/case\s+"motion\.play"\s*:\s*case\s+"motion\.stop"\s*:\s*throw\s+new\s+LegacyActionException\s*\(\s*"MOTION_UNSUPPORTED"/.test(dispatch)) {
+        javaActions.delete("motion.play");
+        javaActions.delete("motion.stop");
+      }
+    }
     // Count shared recording dispatch only for a family that actually delegates
     // to it. This keeps removal of a version-family adapter detectable.
-    if (family.sharedRecording && /\bRecordingController\s*\.\s*getInstance\s*\(\s*\)\s*\.\s*handle\s*\(/.test(source)) {
+    if (family.sharedRecording && /\bRecordingController\s*\.\s*getInstance\s*\(\s*\)\s*\.\s*handle\s*\(/.test(dispatch)) {
       const recordingFiles = (await readdir(path.join(root, RECORDING_DIRECTORY)))
         .filter((file) => file.endsWith(".java"));
       for (const file of recordingFiles) {

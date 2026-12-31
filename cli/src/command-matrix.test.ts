@@ -83,7 +83,35 @@ const NON_REQUEST_LEAF_COMMANDS = [
   "wait-log",
 ];
 
+const MOTION_PLAN = {
+  runId: "matrix",
+  steps: [{ action: "wait", durationMs: 50 }],
+};
+
 const REQUEST_CASES: RequestCase[] = [
+  {
+    leaf: "motion play",
+    argv: ["motion", "play", "motion.json"],
+    action: "motion.play",
+    params: {
+      ...MOTION_PLAN,
+      style: "casual",
+      timeoutMs: 15000,
+      recordTrace: false,
+    },
+  },
+  {
+    leaf: "motion status",
+    argv: ["motion", "status"],
+    action: "motion.status",
+    params: {},
+  },
+  {
+    leaf: "motion stop",
+    argv: ["motion", "stop", "matrix"],
+    action: "motion.stop",
+    params: { runId: "matrix" },
+  },
   {
     leaf: "record start",
     argv: ["record", "start", "session"],
@@ -874,6 +902,10 @@ async function createRequestTestHarness(options?: {
   // Write project file with timeout config
   const projectDir = path.join(tempDir, "project");
   await mkdir(projectDir, { recursive: true });
+  await writeFile(
+    path.join(projectDir, "motion.json"),
+    JSON.stringify(MOTION_PLAN),
+  );
   await writeProjectConfig(path.join(tempDir, "mct-home"), projectDir, {
     project: "test",
     profiles: {},
@@ -933,15 +965,13 @@ test("CLI request commands route every leaf command to the expected action and p
       await t.test(entry.leaf, async () => {
         const result = await harness.runCli(entry.argv);
         assert.equal(result.success, true);
-        assert.equal(
-          (result.data as { data: { echoedAction: string } }).data.echoedAction,
-          entry.action,
-        );
-        assert.deepEqual(
-          (result.data as { data: { params: Record<string, unknown> } }).data
-            .params,
-          entry.params,
-        );
+        const echo = (
+          entry.action.startsWith("motion.")
+            ? result.data
+            : (result.data as { data: unknown }).data
+        ) as { echoedAction: string; params: Record<string, unknown> };
+        assert.equal(echo.echoedAction, entry.action);
+        assert.deepEqual(echo.params, entry.params);
       });
     }
   } finally {

@@ -2,6 +2,41 @@
   "schemaVersion": 1,
   "errors": [
     {
+      "code": "MOTION_UNSUPPORTED",
+      "exitCode": 3,
+      "description": "Motion is unavailable on this client"
+    },
+    {
+      "code": "MOTION_ALREADY_ACTIVE",
+      "exitCode": 3,
+      "description": "A motion plan is already active"
+    },
+    {
+      "code": "MOTION_ACTIVE",
+      "exitCode": 3,
+      "description": "This control conflicts with active motion"
+    },
+    {
+      "code": "MOTION_INVALID_PLAN",
+      "exitCode": 4,
+      "description": "Invalid motion plan or arguments"
+    },
+    {
+      "code": "MOTION_ABORTED",
+      "exitCode": 3,
+      "description": "Motion stopped before completion"
+    },
+    {
+      "code": "MOTION_TARGET_UNAVAILABLE",
+      "exitCode": 3,
+      "description": "Motion target is missing or unavailable"
+    },
+    {
+      "code": "MOTION_EXPECTATION_TIMEOUT",
+      "exitCode": 2,
+      "description": "Motion interaction or screen expectation timed out"
+    },
+    {
       "code": "RECORDING_LIST_FAILED",
       "exitCode": 3,
       "description": "Unable to read the game-owned recordings directory; inspect permissions and game logs"

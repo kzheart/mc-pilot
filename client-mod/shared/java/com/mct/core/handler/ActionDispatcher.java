@@ -1,5 +1,8 @@
 package com.mct.core.handler;
 
+import com.mct.core.motion.MotionController;
+import com.mct.core.motion.MotionException;
+import com.mct.core.motion.MotionRuntime;
 import com.mct.core.state.ClientStateTracker;
 import com.mct.core.recording.RecordingController;
 import com.mct.core.util.ActionException;
@@ -24,6 +27,7 @@ public final class ActionDispatcher {
         this.chat = new ChatHandler(client, stateTracker);
         this.status = new StatusHandler(client, stateTracker);
         this.input = new InputHandler(client, stateTracker);
+        MotionRuntime.getInstance().bindInput(input);
         this.movement = new MovementHandler(client, stateTracker, input);
         this.guiInventory = new GuiInventoryHandler(client, stateTracker);
         this.session = new SessionHandler(client, stateTracker);
@@ -34,6 +38,15 @@ public final class ActionDispatcher {
     }
 
     public Map<String, Object> execute(String action, Map<String, Object> params) {
+        if (action.startsWith("motion.")) {
+            try { return MotionController.getInstance().handle(action, params); }
+            catch (MotionException failure) {
+                throw new ActionException(failure.getCode(), failure.getMessage(), failure.getDetails());
+            }
+        }
+        if (MotionController.getInstance().isActive() && !MotionController.allowsConcurrent(action)) {
+            throw new ActionException("MOTION_ACTIVE", "Stop the active motion before sending this control");
+        }
         if (action.startsWith("recording.")) {
             try { return RecordingController.getInstance().handle(action, params); }
             catch (RecordingController.RecordingException failure) {

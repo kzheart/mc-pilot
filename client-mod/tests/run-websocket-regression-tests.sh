@@ -16,8 +16,11 @@ done
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 cp="$ws:$gson:$slf4j"
-mapfile -t stubs < <(find "$fixtures/java" -name '*.java' -print)
+stubs=()
+while IFS= read -r source; do stubs+=("$source"); done < <(find "$fixtures/java" -name '*.java' -print)
 common=(
+  "$root"/client-mod/shared/motion-core/java/com/mct/core/motion/*.java
+  "$root/client-mod/shared/forge-1.12/java/com/mct/legacy/MotionActions.java"
   "$root/client-mod/shared/command-core/java/com/mct/core/concurrent/TemporaryInputLeases.java"
   "$root/client-mod/shared/command-core/java/com/mct/core/concurrent/ClientTaskQueue.java"
   "$root/client-mod/shared/command-core/java/com/mct/core/concurrent/ConnectionRequestDispatcher.java"
