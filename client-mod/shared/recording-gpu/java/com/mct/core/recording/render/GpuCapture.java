@@ -27,9 +27,13 @@ public final class GpuCapture {
     public void onFrame(Path directory, GpuTexture texture, int width, int height, int fps) {
         controller.updateSource(directory, width, height, fps);
         Capture attempted = pending == null ? null : pending.capture.get();
+        if (!controller.isRecording()) {
+            // An enqueued callback can outlive its buffer. Retire it only once.
+            if (buffer != null || attempted != null) close();
+            return;
+        }
         try {
-            if (pending != null && !controller.isAccepting(pending.capture.get())) close();
-            if (!controller.isRecording()) { close(); return; }
+            if (attempted != null && !controller.isAccepting(attempted)) close();
             long now = System.nanoTime();
             if (pending != null && now - pending.capturedAt > 5_000_000_000L)
                 throw new IllegalStateException("GPU readback timed out");
@@ -83,7 +87,7 @@ public final class GpuCapture {
             if (!transferred) controller.releaseFrame(capture);
             if (pending == request) pending = null;
             if (!controller.isRecording()) close();
-            publishMetrics();
+            else publishMetrics();
         }
     }
     public void close() {

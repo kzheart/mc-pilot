@@ -63,8 +63,8 @@ public final class GuiInventoryHandler extends ActionHandler {
             case "gui.layout" -> runOnClientThread(this::guiLayout);
             case "gui.snapshot" -> runOnClientThread(this::guiSnapshot);
             case "gui.slot" -> runOnClientThread(() -> guiSlot(params));
-            case "gui.click" -> runOnClientThread(() -> guiClick(params));
-            case "gui.drag" -> runOnClientThread(() -> guiDrag(params));
+            case "gui.click" -> guiClick(params);
+            case "gui.drag" -> guiDrag(params);
             case "gui.close" -> runOnClientThread(this::closeGui);
             case "gui.wait-open" -> waitForGuiOpen(params);
             case "gui.wait-update" -> waitForGuiUpdate(params);
@@ -222,41 +222,47 @@ public final class GuiInventoryHandler extends ActionHandler {
     }
 
     private Map<String, Object> guiClick(Map<String, Object> params) {
-        ClientPlayerEntity player = requirePlayer();
-        HandledScreen<?> screen = requireHandledScreen();
-        ScreenHandler handler = screen.getScreenHandler();
         int slot = getInt(params, "slot");
-        String buttonName = getString(params, "button", "left");
-        if (slot < -999 || slot >= handler.slots.size()) {
-            throw new ActionException("INVALID_PARAMS");
-        }
+        ScreenHandler handler = runOnClientThread(() -> {
+            ClientPlayerEntity player = requirePlayer();
+            HandledScreen<?> screen = requireHandledScreen();
+            ScreenHandler current = screen.getScreenHandler();
+            String buttonName = getString(params, "button", "left");
+            if (slot < -999 || slot >= current.slots.size()) {
+                throw new ActionException("INVALID_PARAMS");
+            }
 
-        ClickPlan plan = clickPlan(buttonName, getInt(params, "key", 0));
-        requireInteractionManager().clickSlot(handler.syncId, slot, plan.button, plan.actionType, player);
+            ClickPlan plan = clickPlan(buttonName, getInt(params, "key", 0));
+            requireInteractionManager().clickSlot(current.syncId, slot, plan.button, plan.actionType, player);
+            return current;
+        });
         safeSleep(120L);
-        return com.mct.core.util.MctMaps.mapOf(
+        return runOnClientThread(() -> com.mct.core.util.MctMaps.mapOf(
             "success", true,
             "cursorItem", ClientDataHelper.itemToMap(handler.getCursorStack()),
             "slotItem", slot >= 0 ? ClientDataHelper.itemToMap(handler.getSlot(slot).getStack()) : ClientDataHelper.itemToMap(ItemStack.EMPTY)
-        );
+        ));
     }
 
     private Map<String, Object> guiDrag(Map<String, Object> params) {
-        ClientPlayerEntity player = requirePlayer();
-        HandledScreen<?> screen = requireHandledScreen();
-        ScreenHandler handler = screen.getScreenHandler();
-        List<Object> slots = getList(params, "slots");
-        int button = "right".equals(getString(params, "button")) ? 1 : 0;
-        ClientPlayerInteractionManager interactionManager = requireInteractionManager();
+        ScreenHandler handler = runOnClientThread(() -> {
+            ClientPlayerEntity player = requirePlayer();
+            HandledScreen<?> screen = requireHandledScreen();
+            ScreenHandler current = screen.getScreenHandler();
+            List<Object> slots = getList(params, "slots");
+            int button = "right".equals(getString(params, "button")) ? 1 : 0;
+            ClientPlayerInteractionManager interactionManager = requireInteractionManager();
 
-        interactionManager.clickSlot(handler.syncId, -999, ScreenHandler.packQuickCraftData(0, button), SlotActionType.QUICK_CRAFT, player);
-        for (Object value : slots) {
-            int slot = asInt(value);
-            interactionManager.clickSlot(handler.syncId, slot, ScreenHandler.packQuickCraftData(1, button), SlotActionType.QUICK_CRAFT, player);
-        }
-        interactionManager.clickSlot(handler.syncId, -999, ScreenHandler.packQuickCraftData(2, button), SlotActionType.QUICK_CRAFT, player);
+            interactionManager.clickSlot(current.syncId, -999, ScreenHandler.packQuickCraftData(0, button), SlotActionType.QUICK_CRAFT, player);
+            for (Object value : slots) {
+                int slot = asInt(value);
+                interactionManager.clickSlot(current.syncId, slot, ScreenHandler.packQuickCraftData(1, button), SlotActionType.QUICK_CRAFT, player);
+            }
+            interactionManager.clickSlot(current.syncId, -999, ScreenHandler.packQuickCraftData(2, button), SlotActionType.QUICK_CRAFT, player);
+            return current;
+        });
         safeSleep(120L);
-        return com.mct.core.util.MctMaps.mapOf("success", true, "cursorItem", ClientDataHelper.itemToMap(handler.getCursorStack()));
+        return runOnClientThread(() -> com.mct.core.util.MctMaps.mapOf("success", true, "cursorItem", ClientDataHelper.itemToMap(handler.getCursorStack())));
     }
 
     private Map<String, Object> closeGui() {

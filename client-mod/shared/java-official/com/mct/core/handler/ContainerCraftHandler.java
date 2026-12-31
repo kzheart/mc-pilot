@@ -36,7 +36,7 @@ public final class ContainerCraftHandler extends ActionHandler {
     public Map<String, Object> handle(String action, Map<String, Object> params) {
         return switch (action) {
             case "craft.enchant" -> runOnClientThread(() -> enchant(params));
-            case "craft.trade" -> runOnClientThread(() -> trade(params));
+            case "craft.trade" -> trade(params);
             case "craft.anvil" -> anvil(params);
             case "craft.craft" -> craft(params);
             default -> throw new ActionException("INVALID_ACTION");
@@ -54,19 +54,27 @@ public final class ContainerCraftHandler extends ActionHandler {
     }
 
     private Map<String, Object> trade(Map<String, Object> params) {
-        MerchantMenu handler = requireScreenHandler(MerchantMenu.class);
         int index = getInt(params, "index");
-        handler.setSelectionHint(index);
-        handler.tryMoveItems(index);
-        PacketSender.send(requirePlayer().connection, new ServerboundSelectTradePacket(index));
+        MerchantMenu selected = runOnClientThread(() -> {
+            MerchantMenu handler = requireScreenHandler(MerchantMenu.class);
+            handler.setSelectionHint(index);
+            handler.tryMoveItems(index);
+            PacketSender.send(requirePlayer().connection, new ServerboundSelectTradePacket(index));
+            return handler;
+        });
         safeSleep(150L);
-        ItemStack preview = handler.getSlot(2).getItem().copy();
-        if (preview.isEmpty()) {
-            return com.mct.core.util.MctMaps.mapOf("success", false, "index", index, "result", ClientDataHelper.itemToMap(ItemStack.EMPTY));
-        }
-        requireInteractionManager().handleContainerInput(handler.containerId, 2, 0, ContainerInput.QUICK_MOVE, requirePlayer());
-        safeSleep(120L);
-        return com.mct.core.util.MctMaps.mapOf("success", true, "index", index, "result", ClientDataHelper.itemToMap(preview));
+        Map<String, Object> result = runOnClientThread(() -> {
+            MerchantMenu handler = requireScreenHandler(MerchantMenu.class);
+            if (handler != selected) throw new ActionException("INVALID_STATE");
+            ItemStack preview = handler.getSlot(2).getItem().copy();
+            if (preview.isEmpty()) {
+                return com.mct.core.util.MctMaps.mapOf("success", false, "index", index, "result", ClientDataHelper.itemToMap(ItemStack.EMPTY));
+            }
+            requireInteractionManager().handleContainerInput(handler.containerId, 2, 0, ContainerInput.QUICK_MOVE, requirePlayer());
+            return com.mct.core.util.MctMaps.mapOf("success", true, "index", index, "result", ClientDataHelper.itemToMap(preview));
+        });
+        if (Boolean.TRUE.equals(result.get("success"))) safeSleep(120L);
+        return result;
     }
 
     private Map<String, Object> anvil(Map<String, Object> params) {

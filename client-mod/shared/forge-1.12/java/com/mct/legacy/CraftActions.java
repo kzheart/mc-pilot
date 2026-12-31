@@ -31,7 +31,7 @@ public final class CraftActions extends LegacyActions {
             return onClient(() -> enchant(params));
         }
         if ("craft.trade".equals(action)) {
-            return onClient(() -> trade(params));
+            return trade(params);
         }
         if ("craft.anvil".equals(action)) {
             return anvil(params);
@@ -53,30 +53,38 @@ public final class CraftActions extends LegacyActions {
     }
 
     private Map<String, Object> trade(JsonObject params) {
-        EntityPlayerSP player = requirePlayer();
-        ContainerMerchant container = requireContainer(ContainerMerchant.class);
         int index = Params.requireInt(params, "index");
+        ContainerMerchant selected = onClient(() -> {
+            EntityPlayerSP player = requirePlayer();
+            ContainerMerchant container = requireContainer(ContainerMerchant.class);
 
-        container.setCurrentRecipeIndex(index);
-        PacketBuffer buffer = new PacketBuffer(Unpooled.buffer());
-        buffer.writeInt(index);
-        player.connection.sendPacket(new CPacketCustomPayload("MC|TrSel", buffer));
+            container.setCurrentRecipeIndex(index);
+            PacketBuffer buffer = new PacketBuffer(Unpooled.buffer());
+            buffer.writeInt(index);
+            player.connection.sendPacket(new CPacketCustomPayload("MC|TrSel", buffer));
 
-        MerchantRecipe recipe = selectedRecipe(player, index);
-        if (recipe != null) {
-            placeTradeIngredient(container, recipe.getItemToBuy(), 0);
-            if (!recipe.getSecondItemToBuy().isEmpty()) {
-                placeTradeIngredient(container, recipe.getSecondItemToBuy(), 1);
+            MerchantRecipe recipe = selectedRecipe(player, index);
+            if (recipe != null) {
+                placeTradeIngredient(container, recipe.getItemToBuy(), 0);
+                if (!recipe.getSecondItemToBuy().isEmpty()) {
+                    placeTradeIngredient(container, recipe.getSecondItemToBuy(), 1);
+                }
             }
-        }
+            return container;
+        });
         MainThread.sleep(150L);
-        ItemStack preview = container.getSlot(2).getStack().copy();
-        if (preview.isEmpty()) {
-            return map("success", false, "index", index, "result", Data.itemToMap(ItemStack.EMPTY));
-        }
-        requireController().windowClick(container.windowId, 2, 0, ClickType.QUICK_MOVE, player);
-        MainThread.sleep(120L);
-        return map("success", true, "index", index, "result", Data.itemToMap(preview));
+        Map<String, Object> result = onClient(() -> {
+            ContainerMerchant container = requireContainer(ContainerMerchant.class);
+            if (container != selected) throw new LegacyActionException("INVALID_STATE");
+            ItemStack preview = container.getSlot(2).getStack().copy();
+            if (preview.isEmpty()) {
+                return map("success", false, "index", index, "result", Data.itemToMap(ItemStack.EMPTY));
+            }
+            requireController().windowClick(container.windowId, 2, 0, ClickType.QUICK_MOVE, requirePlayer());
+            return map("success", true, "index", index, "result", Data.itemToMap(preview));
+        });
+        if (Boolean.TRUE.equals(result.get("success"))) MainThread.sleep(120L);
+        return result;
     }
 
     private MerchantRecipe selectedRecipe(EntityPlayerSP player, int index) {

@@ -96,10 +96,10 @@ public final class InventoryGuiActions extends LegacyActions {
             return onClient(() -> guiSlot(params));
         }
         if ("gui.click".equals(action)) {
-            return onClient(() -> guiClick(params));
+            return guiClick(params);
         }
         if ("gui.drag".equals(action)) {
-            return onClient(() -> guiDrag(params));
+            return guiDrag(params);
         }
         if ("gui.close".equals(action)) {
             return onClient(this::closeGui);
@@ -238,39 +238,45 @@ public final class InventoryGuiActions extends LegacyActions {
     }
 
     private Map<String, Object> guiClick(JsonObject params) {
-        EntityPlayerSP player = requirePlayer();
-        GuiContainer screen = requireContainerScreen();
-        Container container = screen.inventorySlots;
         int slot = Params.requireInt(params, "slot");
-        String buttonName = Params.string(params, "button", "left");
-        if (slot < -999 || slot >= container.inventorySlots.size()) {
-            throw new LegacyActionException("INVALID_PARAMS");
-        }
-        int[] plan = clickPlan(buttonName, Params.intValue(params, "key", 0));
-        requireController().windowClick(container.windowId, slot, plan[0], ClickType.values()[plan[1]], player);
+        Container container = onClient(() -> {
+            EntityPlayerSP player = requirePlayer();
+            GuiContainer screen = requireContainerScreen();
+            Container current = screen.inventorySlots;
+            String buttonName = Params.string(params, "button", "left");
+            if (slot < -999 || slot >= current.inventorySlots.size()) {
+                throw new LegacyActionException("INVALID_PARAMS");
+            }
+            int[] plan = clickPlan(buttonName, Params.intValue(params, "key", 0));
+            requireController().windowClick(current.windowId, slot, plan[0], ClickType.values()[plan[1]], player);
+            return current;
+        });
         MainThread.sleep(120L);
-        return map(
+        return onClient(() -> map(
             "success", true,
-            "cursorItem", Data.itemToMap(player.inventory.getItemStack()),
+            "cursorItem", Data.itemToMap(requirePlayer().inventory.getItemStack()),
             "slotItem", slot >= 0 ? Data.itemToMap(container.getSlot(slot).getStack()) : Data.itemToMap(ItemStack.EMPTY)
-        );
+        ));
     }
 
     private Map<String, Object> guiDrag(JsonObject params) {
-        EntityPlayerSP player = requirePlayer();
-        GuiContainer screen = requireContainerScreen();
-        Container container = screen.inventorySlots;
-        JsonArray slots = Params.array(params, "slots");
-        int button = "right".equals(Params.string(params, "button")) ? 1 : 0;
+        onClient(() -> {
+            EntityPlayerSP player = requirePlayer();
+            GuiContainer screen = requireContainerScreen();
+            Container current = screen.inventorySlots;
+            JsonArray slots = Params.array(params, "slots");
+            int button = "right".equals(Params.string(params, "button")) ? 1 : 0;
 
-        requireController().windowClick(container.windowId, -999, Container.getQuickcraftMask(0, button), ClickType.QUICK_CRAFT, player);
-        for (int index = 0; index < slots.size(); index++) {
-            int slot = slots.get(index).getAsInt();
-            requireController().windowClick(container.windowId, slot, Container.getQuickcraftMask(1, button), ClickType.QUICK_CRAFT, player);
-        }
-        requireController().windowClick(container.windowId, -999, Container.getQuickcraftMask(2, button), ClickType.QUICK_CRAFT, player);
+            requireController().windowClick(current.windowId, -999, Container.getQuickcraftMask(0, button), ClickType.QUICK_CRAFT, player);
+            for (int index = 0; index < slots.size(); index++) {
+                int slot = slots.get(index).getAsInt();
+                requireController().windowClick(current.windowId, slot, Container.getQuickcraftMask(1, button), ClickType.QUICK_CRAFT, player);
+            }
+            requireController().windowClick(current.windowId, -999, Container.getQuickcraftMask(2, button), ClickType.QUICK_CRAFT, player);
+            return true;
+        });
         MainThread.sleep(120L);
-        return map("success", true, "cursorItem", Data.itemToMap(player.inventory.getItemStack()));
+        return onClient(() -> map("success", true, "cursorItem", Data.itemToMap(requirePlayer().inventory.getItemStack())));
     }
 
     private Map<String, Object> closeGui() {

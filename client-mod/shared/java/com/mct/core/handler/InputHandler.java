@@ -61,22 +61,30 @@ public final class InputHandler extends ActionHandler {
         mouseInput.moveMouseTo(scaledX, scaledY);
     }
 
-    public void pressMovementKey(KeyBinding key, long milliseconds) {
+    void pressMovementKey(Task<KeyBinding> key, long milliseconds) {
         Scope scope = temporaryInputScope();
-        try { acquireMovementKey(scope, key); safeSleep(milliseconds); }
-        finally { closeTemporaryInput(scope); }
+        try {
+            runOnClientThread(() -> {
+                acquireMovementKey(scope, key.run());
+                return true;
+            });
+            safeSleep(milliseconds);
+        } finally { closeTemporaryInput(scope); }
         safeSleep(40L);
     }
 
     public void pressMovementKeys(boolean forward, boolean back, boolean left, boolean right, boolean jump, boolean sneak, long milliseconds) {
         Scope scope = temporaryInputScope();
         try {
-            if (forward) acquireMovementKey(scope, client.options.forwardKey);
-            if (back) acquireMovementKey(scope, client.options.backKey);
-            if (left) acquireMovementKey(scope, client.options.leftKey);
-            if (right) acquireMovementKey(scope, client.options.rightKey);
-            if (jump) acquireMovementKey(scope, client.options.jumpKey);
-            if (sneak) acquireMovementKey(scope, client.options.sneakKey);
+            runOnClientThread(() -> {
+                if (forward) acquireMovementKey(scope, client.options.forwardKey);
+                if (back) acquireMovementKey(scope, client.options.backKey);
+                if (left) acquireMovementKey(scope, client.options.leftKey);
+                if (right) acquireMovementKey(scope, client.options.rightKey);
+                if (jump) acquireMovementKey(scope, client.options.jumpKey);
+                if (sneak) acquireMovementKey(scope, client.options.sneakKey);
+                return true;
+            });
             safeSleep(milliseconds);
         } finally { closeTemporaryInput(scope); }
     }
@@ -285,14 +293,11 @@ public final class InputHandler extends ActionHandler {
     }
 
     private void acquireMovementKey(Scope scope, KeyBinding key) {
-        runOnClientThread(() -> {
-            Object control = physicalMovementKey(key);
-            try {
-                if (!TEMPORARY_INPUT.acquire(scope, control, key::isPressed, held -> writeMovementKey(key, held)))
-                    throw new ActionException("INTERNAL_ERROR");
-            } catch (java.util.concurrent.RejectedExecutionException full) { throw new ActionException("CLIENT_BUSY"); }
-            return true;
-        });
+        Object control = physicalMovementKey(key);
+        try {
+            if (!TEMPORARY_INPUT.acquire(scope, control, key::isPressed, held -> writeMovementKey(key, held)))
+                throw new ActionException("INTERNAL_ERROR");
+        } catch (java.util.concurrent.RejectedExecutionException full) { throw new ActionException("CLIENT_BUSY"); }
     }
 
     private void writeMovementKey(KeyBinding key, boolean held) {
@@ -368,10 +373,10 @@ public final class InputHandler extends ActionHandler {
             case "left-bracket" -> new InputBinding("left-bracket", GLFW.GLFW_KEY_LEFT_BRACKET, null);
             case "right-bracket" -> new InputBinding("right-bracket", GLFW.GLFW_KEY_RIGHT_BRACKET, null);
             case "slash" -> new InputBinding("slash", GLFW.GLFW_KEY_SLASH, null);
-            case "inventory" -> new InputBinding("inventory", client.options.inventoryKey);
-            case "drop" -> new InputBinding("drop", client.options.dropKey);
-            case "sprint" -> new InputBinding("sprint", client.options.sprintKey);
-            case "sneak" -> new InputBinding("sneak", client.options.sneakKey);
+            case "inventory" -> new InputBinding("inventory", runOnClientThread(() -> client.options.inventoryKey));
+            case "drop" -> new InputBinding("drop", runOnClientThread(() -> client.options.dropKey));
+            case "sprint" -> new InputBinding("sprint", runOnClientThread(() -> client.options.sprintKey));
+            case "sneak" -> new InputBinding("sneak", runOnClientThread(() -> client.options.sneakKey));
             case "attack" -> new InputBinding("left", null, Integer.valueOf(GLFW.GLFW_MOUSE_BUTTON_LEFT), null);
             case "use" -> new InputBinding("right", null, Integer.valueOf(GLFW.GLFW_MOUSE_BUTTON_RIGHT), null);
             case "middle", "pick" -> new InputBinding("middle", null, Integer.valueOf(GLFW.GLFW_MOUSE_BUTTON_MIDDLE), null);

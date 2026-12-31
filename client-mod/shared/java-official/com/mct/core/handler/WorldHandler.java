@@ -32,7 +32,7 @@ public final class WorldHandler extends ActionHandler {
         return switch (action) {
             case "block.get" -> runOnClientThread(() -> getBlock(params));
             case "block.interact" -> runOnClientThread(() -> interactBlock(params));
-            case "block.place" -> runOnClientThread(() -> placeBlock(params));
+            case "block.place" -> placeBlock(params);
             case "block.break" -> breakBlock(params);
             default -> throw new ActionException("INVALID_ACTION");
         };
@@ -63,26 +63,29 @@ public final class WorldHandler extends ActionHandler {
     }
 
     private Map<String, Object> placeBlock(Map<String, Object> params) {
-        LocalPlayer player = requirePlayer();
         BlockPos target = blockPos(params);
-        Direction face = ClientVersionModulesHolder.get().compatibility().directionByName(getString(params, "face"));
-        if (face == null) {
-            throw new ActionException("INVALID_PARAMS");
-        }
-        BlockPos support = target.relative(face.getOpposite());
-        BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(support), face, support, false);
-        InteractionResult result = ClientVersionModulesHolder.get().interaction().interactBlockWithFeedback(client, requireInteractionManager(), player, InteractionHand.MAIN_HAND, hit);
+        boolean accepted = runOnClientThread(() -> {
+            LocalPlayer player = requirePlayer();
+            Direction face = ClientVersionModulesHolder.get().compatibility().directionByName(getString(params, "face"));
+            if (face == null) {
+                throw new ActionException("INVALID_PARAMS");
+            }
+            BlockPos support = target.relative(face.getOpposite());
+            BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(support), face, support, false);
+            InteractionResult result = ClientVersionModulesHolder.get().interaction().interactBlockWithFeedback(client, requireInteractionManager(), player, InteractionHand.MAIN_HAND, hit);
+            return result.consumesAction();
+        });
         Instant startedAt = Instant.now();
         while (Duration.between(startedAt, Instant.now()).toMillis() < 2_000L) {
-            String placedType = String.valueOf(McRegistries.blockId(clientWorld(requirePlayer()).getBlockState(target).getBlock()));
+            String placedType = runOnClientThread(() -> String.valueOf(McRegistries.blockId(clientWorld(requirePlayer()).getBlockState(target).getBlock())));
             if (!"minecraft:air".equals(placedType)) {
-                return com.mct.core.util.MctMaps.mapOf("success", result.consumesAction(), "placedType", placedType);
+                return com.mct.core.util.MctMaps.mapOf("success", accepted, "placedType", placedType);
             }
             safeSleep(50L);
         }
         return com.mct.core.util.MctMaps.mapOf(
             "success", false,
-            "placedType", String.valueOf(McRegistries.blockId(clientWorld(requirePlayer()).getBlockState(target).getBlock()))
+            "placedType", runOnClientThread(() -> String.valueOf(McRegistries.blockId(clientWorld(requirePlayer()).getBlockState(target).getBlock())))
         );
     }
 

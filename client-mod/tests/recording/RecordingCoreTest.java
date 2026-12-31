@@ -64,6 +64,26 @@ public final class RecordingCoreTest {
     public static void main(String[] argv) throws Exception {
         directory = Paths.get(argv[0]).toAbsolutePath(); Files.createDirectories(directory);
         realFfmpeg = RawFrameRecorder.ffmpegExecutable().toString();
+        test("idle source reuses normalized path across FPS changes and invalidates on directory change", new Checked() { public void run() throws Exception {
+            RecordingController c = new RecordingController();
+            Path game = directory.resolve("game/../game");
+            c.updateSource(game, 32, 24, 60);
+            java.lang.reflect.Field source = RecordingController.class.getDeclaredField("source");
+            source.setAccessible(true);
+            Object initial = source.get(c);
+            java.lang.reflect.Field path = initial.getClass().getDeclaredField("directory");
+            path.setAccessible(true);
+            Path cached = (Path) path.get(initial);
+            check(cached.equals(directory.resolve("game/recordings")), "Unnormalized target");
+            c.updateSource(Paths.get(game.toString()), 32, 24, 60);
+            check(source.get(c) == initial, "Equal game directory rebuilt source");
+            c.updateSource(game, 32, 24, 120);
+            check(path.get(source.get(c)) == cached, "FPS change rebuilt path");
+            c.updateSource(directory, 32, 24, 120);
+            check(path.get(source.get(c)).equals(directory.resolve("recordings")), "Stale recordings path");
+            c.updateSource(null, 32, 24, 120);
+            check(path.get(source.get(c)) == null, "Cleared source retained a path");
+        }});
         test("integer CFR boundaries and long-duration arithmetic", new Checked() { public void run() {
             check(FrameTimeline.count(0, 30) == 1, "Zero length has one first frame");
             check(FrameTimeline.slot(999999999L, 30) == 29, "Floor before one second");

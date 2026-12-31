@@ -140,6 +140,16 @@ function ensureSupportedVariant(variant: ModVariant) {
   }
 }
 
+async function artifactExists(file: string) {
+  try {
+    await access(file);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+}
+
 export async function resolveArtifact(
   cwd: string,
   variant: ModVariant,
@@ -170,8 +180,7 @@ export async function resolveArtifact(
   const cacheArtifactPath = cacheManager.getModFile(artifactFileName);
 
   // 1. Check local build artifact
-  try {
-    await access(buildArtifactPath);
+  if (await artifactExists(buildArtifactPath)) {
     await copyFileIfMissing(buildArtifactPath, cacheArtifactPath);
     return {
       sourcePath: buildArtifactPath,
@@ -179,21 +188,20 @@ export async function resolveArtifact(
       artifactFileName,
       source: "local-build" as const,
     };
-  } catch {}
+  }
 
   // 2. Check cache; jars cached by an older CLI share the file name.
-  try {
-    await access(cacheArtifactPath);
-    if (!(await hasExpectedModVersion(cacheArtifactPath, variant))) {
-      throw new Error("Cached mod jar is not the catalog version");
-    }
+  if (
+    (await artifactExists(cacheArtifactPath)) &&
+    (await hasExpectedModVersion(cacheArtifactPath, variant))
+  ) {
     return {
       sourcePath: cacheArtifactPath,
       cachePath: cacheArtifactPath,
       artifactFileName,
       source: "cache" as const,
     };
-  } catch {}
+  }
 
   // 3. Download from GitHub Releases
   const releaseTag =
@@ -205,6 +213,8 @@ export async function resolveArtifact(
   try {
     await downloadFile(downloadUrl, cacheArtifactPath, fetchImpl);
   } catch (error) {
+    // Filesystem errors from the atomic cache write are not missing releases.
+    if (error instanceof Error && "path" in error) throw error;
     throw new MctError(
       {
         code: "ARTIFACT_NOT_FOUND",

@@ -48,7 +48,7 @@ public abstract class ActionHandler {
             throw new ActionException("TIMEOUT");
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            throw new ActionException("INTERNAL_ERROR");
+            throw new ActionException("TIMEOUT");
         } catch (ExecutionException exception) {
             Throwable cause = exception.getCause();
             if (cause instanceof ActionException actionException) {
@@ -58,11 +58,17 @@ public abstract class ActionHandler {
         }
     }
 
+    private static void checkInterrupted() {
+        if (Thread.currentThread().isInterrupted()) throw new ActionException("TIMEOUT");
+    }
+
     protected <T> T pollOnClientThread(double timeoutSeconds, java.util.function.Supplier<T> supplier, java.util.function.Predicate<T> done, String timeoutCode) {
         long deadline = System.currentTimeMillis() + (long) (timeoutSeconds * 1000.0D);
         T latest = null;
+        checkInterrupted();
         while (System.currentTimeMillis() < deadline) {
             latest = runOnClientThread(supplier::get);
+            checkInterrupted();
             if (done.test(latest)) {
                 return latest;
             }
@@ -74,8 +80,10 @@ public abstract class ActionHandler {
     protected <T> T pollUntil(double timeoutSeconds, java.util.function.Supplier<T> supplier, java.util.function.Predicate<T> done) {
         long deadline = System.currentTimeMillis() + (long) (timeoutSeconds * 1000.0D);
         T latest = null;
+        checkInterrupted();
         while (System.currentTimeMillis() < deadline) {
             latest = runOnClientThread(supplier::get);
+            checkInterrupted();
             if (done.test(latest)) {
                 return latest;
             }
@@ -167,7 +175,9 @@ public abstract class ActionHandler {
             Thread.sleep(milliseconds);
         } catch (InterruptedException interruptedException) {
             Thread.currentThread().interrupt();
+            throw new ActionException("TIMEOUT");
         }
+        checkInterrupted();
     }
 
     protected double elapsedSeconds(Instant startedAt) {

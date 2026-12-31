@@ -62,8 +62,8 @@ public final class GuiInventoryHandler extends ActionHandler {
             case "gui.layout" -> runOnClientThread(this::guiLayout);
             case "gui.snapshot" -> runOnClientThread(this::guiSnapshot);
             case "gui.slot" -> runOnClientThread(() -> guiSlot(params));
-            case "gui.click" -> runOnClientThread(() -> guiClick(params));
-            case "gui.drag" -> runOnClientThread(() -> guiDrag(params));
+            case "gui.click" -> guiClick(params);
+            case "gui.drag" -> guiDrag(params);
             case "gui.close" -> runOnClientThread(this::closeGui);
             case "gui.wait-open" -> waitForGuiOpen(params);
             case "gui.wait-update" -> waitForGuiUpdate(params);
@@ -221,41 +221,47 @@ public final class GuiInventoryHandler extends ActionHandler {
     }
 
     private Map<String, Object> guiClick(Map<String, Object> params) {
-        LocalPlayer player = requirePlayer();
-        AbstractContainerScreen<?> screen = requireHandledScreen();
-        AbstractContainerMenu handler = screen.getMenu();
         int slot = getInt(params, "slot");
-        String buttonName = getString(params, "button", "left");
-        if (slot < -999 || slot >= handler.slots.size()) {
-            throw new ActionException("INVALID_PARAMS");
-        }
+        AbstractContainerMenu handler = runOnClientThread(() -> {
+            LocalPlayer player = requirePlayer();
+            AbstractContainerScreen<?> screen = requireHandledScreen();
+            AbstractContainerMenu current = screen.getMenu();
+            String buttonName = getString(params, "button", "left");
+            if (slot < -999 || slot >= current.slots.size()) {
+                throw new ActionException("INVALID_PARAMS");
+            }
 
-        ClickPlan plan = clickPlan(buttonName, getInt(params, "key", 0));
-        requireInteractionManager().handleContainerInput(handler.containerId, slot, plan.button, plan.actionType, player);
+            ClickPlan plan = clickPlan(buttonName, getInt(params, "key", 0));
+            requireInteractionManager().handleContainerInput(current.containerId, slot, plan.button, plan.actionType, player);
+            return current;
+        });
         safeSleep(120L);
-        return com.mct.core.util.MctMaps.mapOf(
+        return runOnClientThread(() -> com.mct.core.util.MctMaps.mapOf(
             "success", true,
             "cursorItem", ClientDataHelper.itemToMap(handler.getCarried()),
             "slotItem", slot >= 0 ? ClientDataHelper.itemToMap(handler.getSlot(slot).getItem()) : ClientDataHelper.itemToMap(ItemStack.EMPTY)
-        );
+        ));
     }
 
     private Map<String, Object> guiDrag(Map<String, Object> params) {
-        LocalPlayer player = requirePlayer();
-        AbstractContainerScreen<?> screen = requireHandledScreen();
-        AbstractContainerMenu handler = screen.getMenu();
-        List<Object> slots = getList(params, "slots");
-        int button = "right".equals(getString(params, "button")) ? 1 : 0;
-        MultiPlayerGameMode interactionManager = requireInteractionManager();
+        AbstractContainerMenu handler = runOnClientThread(() -> {
+            LocalPlayer player = requirePlayer();
+            AbstractContainerScreen<?> screen = requireHandledScreen();
+            AbstractContainerMenu current = screen.getMenu();
+            List<Object> slots = getList(params, "slots");
+            int button = "right".equals(getString(params, "button")) ? 1 : 0;
+            MultiPlayerGameMode interactionManager = requireInteractionManager();
 
-        interactionManager.handleContainerInput(handler.containerId, -999, AbstractContainerMenu.getQuickcraftMask(0, button), ContainerInput.QUICK_CRAFT, player);
-        for (Object value : slots) {
-            int slot = asInt(value);
-            interactionManager.handleContainerInput(handler.containerId, slot, AbstractContainerMenu.getQuickcraftMask(1, button), ContainerInput.QUICK_CRAFT, player);
-        }
-        interactionManager.handleContainerInput(handler.containerId, -999, AbstractContainerMenu.getQuickcraftMask(2, button), ContainerInput.QUICK_CRAFT, player);
+            interactionManager.handleContainerInput(current.containerId, -999, AbstractContainerMenu.getQuickcraftMask(0, button), ContainerInput.QUICK_CRAFT, player);
+            for (Object value : slots) {
+                int slot = asInt(value);
+                interactionManager.handleContainerInput(current.containerId, slot, AbstractContainerMenu.getQuickcraftMask(1, button), ContainerInput.QUICK_CRAFT, player);
+            }
+            interactionManager.handleContainerInput(current.containerId, -999, AbstractContainerMenu.getQuickcraftMask(2, button), ContainerInput.QUICK_CRAFT, player);
+            return current;
+        });
         safeSleep(120L);
-        return com.mct.core.util.MctMaps.mapOf("success", true, "cursorItem", ClientDataHelper.itemToMap(handler.getCarried()));
+        return runOnClientThread(() -> com.mct.core.util.MctMaps.mapOf("success", true, "cursorItem", ClientDataHelper.itemToMap(handler.getCarried())));
     }
 
     private Map<String, Object> closeGui() {

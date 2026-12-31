@@ -55,10 +55,10 @@ public final class RecordingController {
         }
     }
     private static final class Source {
-        final Path directory;
+        final Path gameDirectory, directory;
         final int width, height, rendererFps;
-        Source(Path directory, int width, int height, int rendererFps) {
-            this.directory = directory; this.width = width; this.height = height; this.rendererFps = rendererFps;
+        Source(Path gameDirectory, Path directory, int width, int height, int rendererFps) {
+            this.gameDirectory = gameDirectory; this.directory = directory; this.width = width; this.height = height; this.rendererFps = rendererFps;
         }
     }
     private static final class Metrics {
@@ -76,7 +76,7 @@ public final class RecordingController {
     private final RecorderFactory factory;
     private final Object control = new Object();
     private final AtomicLong lifecycleEpoch = new AtomicLong();
-    private volatile Source source = new Source(null, 0, 0, 0);
+    private volatile Source source = new Source(null, null, 0, 0, 0);
     private volatile Metrics metrics = new Metrics("minecraft-final-framebuffer", false, 0, 0, 0);
     private volatile boolean gpuReadbackAllocated;
     private volatile RawFrameRecorder recorder;
@@ -102,10 +102,13 @@ public final class RecordingController {
     }
     public void updateSource(Path gameDirectory, int width, int height, int rendererFps) {
         Source old = source;
-        Path directory = gameDirectory == null ? null : gameDirectory.toAbsolutePath().normalize().resolve("recordings");
-        if (width != old.width || height != old.height || rendererFps != old.rendererFps ||
-                (directory == null ? old.directory != null : !directory.equals(old.directory)))
-            source = new Source(directory, width, height, Math.max(0, rendererFps));
+        boolean sameDirectory = java.util.Objects.equals(gameDirectory, old.gameDirectory);
+        int fps = Math.max(0, rendererFps);
+        if (!sameDirectory || width != old.width || height != old.height || fps != old.rendererFps) {
+            Path directory = sameDirectory ? old.directory
+                    : gameDirectory == null ? null : gameDirectory.toAbsolutePath().normalize().resolve("recordings");
+            source = new Source(gameDirectory, directory, width, height, fps);
+        }
         RawFrameRecorder active = recorder;
         if (active != null && active.isAcceptingFrames() &&
                 (width != active.getWidth() || height != active.getHeight()))

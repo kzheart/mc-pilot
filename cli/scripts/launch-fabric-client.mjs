@@ -204,10 +204,10 @@ async function readJson(filePath) {
 
 function getLocalBuildArtifactPath(repoRoot, variant) {
   const artifactName = `mct-client-mod-${variant.loader ?? "fabric"}-${variant.minecraftVersion}.jar`;
-  const gradleModule = variant.gradleModule || `version-${variant.minecraftVersion}`;
+  const gradleModule = variant.gradleModule ?? `version-${variant.minecraftVersion}`;
   return {
     artifactName,
-    sourceJar: path.join(repoRoot, "client-mod", gradleModule, "build", "libs", artifactName)
+    sourceJar: path.join(repoRoot, "client-mod", variant.gradleBuild ?? "", gradleModule, "build", "libs", artifactName)
   };
 }
 
@@ -235,6 +235,9 @@ async function syncConfiguredMod(gameDir) {
   const sourceJar = path.isAbsolute(configuredJar) ? configuredJar : path.resolve(process.cwd(), configuredJar);
   const targetDir = path.join(gameDir, "mods");
   const targetJar = path.join(targetDir, path.basename(sourceJar));
+  if (path.resolve(sourceJar) === path.resolve(targetJar)) {
+    return;
+  }
 
   try {
     await access(sourceJar);

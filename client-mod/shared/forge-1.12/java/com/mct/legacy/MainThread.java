@@ -38,7 +38,7 @@ public final class MainThread {
             throw new LegacyActionException("TIMEOUT");
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            throw new LegacyActionException("INTERNAL_ERROR", "interrupted");
+            throw new LegacyActionException("TIMEOUT", "interrupted");
         }
     }
 
@@ -47,7 +47,7 @@ public final class MainThread {
             Thread.sleep(millis);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            throw new LegacyActionException("INTERNAL_ERROR", "interrupted");
+            throw new LegacyActionException("TIMEOUT", "interrupted");
         }
     }
 }

@@ -1,9 +1,8 @@
 import { Command } from "commander";
 
-import { ClientInstanceManager } from "../instance/ClientInstanceManager.js";
 import { wrapCommand } from "../util/command.js";
 import type { CommandContext } from "../util/context.js";
-import { MctError } from "../util/errors.js";
+import { invalidParams } from "../util/errors.js";
 import {
   resolveScreenshotOutputPath,
   sendClientRequest,
@@ -17,9 +16,11 @@ async function captureWithRetry(
 ) {
   const timeout = options.timeout ?? Math.max(30, context.timeout("default"));
   const retries = options.retries ?? 1;
-  let lastError: unknown;
+  if (!Number.isSafeInteger(retries) || retries < 0) {
+    throw invalidParams("Retry count must be a non-negative integer");
+  }
 
-  for (let attempt = 0; attempt <= retries; attempt++) {
+  for (let attempt = 0; ; attempt++) {
     try {
       return await sendClientRequest(
         context,
@@ -29,32 +30,11 @@ async function captureWithRetry(
         timeout,
       );
     } catch (error) {
-      lastError = error;
-      if (attempt < retries) {
-        await new Promise((resolve) => setTimeout(resolve, 500));
-      }
+      // Preserve the transport error, including its exit code and request diagnostics.
+      if (attempt >= retries) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 500));
     }
   }
-
-  const manager = new ClientInstanceManager(context.globalState);
-  const diagnostics = await manager
-    .getClient(clientName)
-    .catch((error) => ({ unavailable: String((error as Error).message) }));
-  throw new MctError(
-    {
-      code: "TIMEOUT",
-      message: `Screenshot request failed after ${retries + 1} attempt(s) with ${timeout}s timeout`,
-      details: {
-        client: clientName ?? context.activeProfile?.clients[0] ?? null,
-        timeout,
-        retries,
-        lastError:
-          lastError instanceof Error ? lastError.message : String(lastError),
-        diagnostics,
-      },
-    },
-    2,
-  );
 }
 
 export function createScreenshotCommand() {

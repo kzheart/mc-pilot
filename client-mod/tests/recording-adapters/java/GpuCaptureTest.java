@@ -15,6 +15,7 @@ public final class GpuCaptureTest {
     static void reset() { C.reset(); CommandEncoder.reset(); check(GpuBuffer.live == 0, "previous test leaked GPU memory"); }
     public static void main(String[] args) throws Exception {
         reset(); GpuCapture g = new GpuCapture(); frame(g);
+        check(C.metricUpdates == 0, "idle GPU published metrics");
         check(GpuBuffer.live == 0, "idle allocation"); C.start(); frame(g); frame(g);
         check(CommandEncoder.maps == 0 && CommandEncoder.callbacks.size() == 1, "mapped before GPU callback");
         check(C.busyDrops == 1 && C.released == 1, "busy readback leaked borrowed frame");
@@ -23,6 +24,9 @@ public final class GpuCaptureTest {
         for (int i = 0; i < 8; i++) check(image[i] == i + 8 && image[i + 8] == i, "rows not vertically flipped");
         frame(g); C.active = false; frame(g);
         check(GpuBuffer.live == 0 && !C.allocated && C.readbackPending, "stop did not release allocation/retain fence ticket");
+        int stoppedUpdates = C.metricUpdates;
+        for (int i = 0; i < 100; i++) frame(g);
+        check(C.metricUpdates == stoppedUpdates, "canceled fence repeatedly published metrics");
         CommandEncoder.complete(); check(!C.readbackPending, "retired fence ticket not cleared");
         check(CommandEncoder.maps == 1, "late callback mapped canceled buffer"); released();
 

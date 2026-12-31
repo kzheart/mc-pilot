@@ -1,16 +1,18 @@
 package com.mct.core.state;
 
 import com.mct.core.protocol.JsonUtil;
+import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
 
 /**
  * 事件总线：把关键运行时事件追加写入 JSONL 文件，并维护一个"自上次响应以来发生的事件"指针，
@@ -21,13 +23,8 @@ import java.util.Map;
 public final class EventRecorder {
 
     private static final EventRecorder INSTANCE = new EventRecorder();
-    private static final OpenOption[] APPEND_OPTIONS = new OpenOption[] {
-        StandardOpenOption.CREATE,
-        StandardOpenOption.WRITE,
-        StandardOpenOption.APPEND
-    };
-
-    private final Object writeLock = new Object();
+    private final ArrayBlockingQueue<String> lines = new ArrayBlockingQueue<>(1024);
+    private volatile boolean stopping;
     private final Path logFile;
 
     private int pendingCount = 0;
@@ -35,6 +32,20 @@ public final class EventRecorder {
 
     private EventRecorder() {
         this.logFile = resolveLogFile();
+        if (logFile != null) {
+            Thread writer = new Thread(this::writeEvents, "mct-event-writer");
+            writer.setDaemon(true);
+            writer.start();
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                stopping = true;
+                lines.offer(""); // Wake an idle writer. A full queue is already runnable.
+                try {
+                    writer.join(1000L);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }, "mct-event-flush"));
+        }
     }
 
     public static EventRecorder getInstance() {
@@ -61,21 +72,42 @@ public final class EventRecorder {
 
         String line = JsonUtil.toJson(entry) + "\n";
 
-        synchronized (writeLock) {
+        synchronized (this) {
             pendingCount++;
             lastType = type;
-            if (logFile == null) {
-                return;
-            }
-            try {
-                Path parent = logFile.getParent();
-                if (parent != null && !Files.isDirectory(parent)) {
-                    Files.createDirectories(parent);
+            // Count every event for WS, even when a slow disk forces us to drop the newest line.
+            if (logFile != null && !stopping) lines.offer(line);
+        }
+    }
+
+    private void writeEvents() {
+        ArrayList<String> batch = new ArrayList<>(128);
+        try {
+            while (!stopping || !lines.isEmpty()) {
+                String first = lines.take();
+                if (first.isEmpty()) return;
+                try {
+                    Files.createDirectories(logFile.getParent());
+                    try (BufferedWriter writer = Files.newBufferedWriter(logFile, StandardCharsets.UTF_8,
+                            StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
+                        do {
+                            batch.add(first);
+                            lines.drainTo(batch, 127);
+                            for (String line : batch) writer.write(line);
+                            writer.flush();
+                            batch.clear();
+                            if (stopping && lines.isEmpty()) return;
+                            first = lines.take();
+                        } while (!first.isEmpty());
+                    }
+                } catch (IOException | SecurityException e) {
+                    // Drop the failed batch. The next event will reopen the file.
+                    batch.clear();
+                    System.err.println("[mct] Failed to append event log: " + e.getMessage());
                 }
-                Files.write(logFile, line.getBytes(StandardCharsets.UTF_8), APPEND_OPTIONS);
-            } catch (IOException e) {
-                System.err.println("[mct] Failed to append event log: " + e.getMessage());
             }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -84,7 +116,7 @@ public final class EventRecorder {
      * 在每个 WS 响应构造完成后调用。
      */
     public Pointer drainPointer() {
-        synchronized (writeLock) {
+        synchronized (this) {
             Pointer p = new Pointer(pendingCount, lastType);
             pendingCount = 0;
             lastType = null;

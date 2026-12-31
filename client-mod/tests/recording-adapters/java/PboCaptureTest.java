@@ -34,6 +34,7 @@ public final class PboCaptureTest {
     public static void main(String[] args) throws Exception {
         C.reset(); Driver d = new Driver(); PboCapture p = new PboCapture(d);
         frame(p); check(d.created == 0, "idle capture allocated GPU memory");
+        check(C.metricUpdates == 0, "idle PBO published metrics");
         C.start(); frame(p); frame(p); frame(p);
         check(d.created == 2 && d.maps == 0, "pipeline must be bounded and nonblocking");
         check(C.released == 1 && C.busyDrops == 1, "saturation must release borrowed bytes");
@@ -42,6 +43,10 @@ public final class PboCaptureTest {
         check(C.submittedTimes.get(0) <= C.submittedTimes.get(1), "out-of-order timestamps");
         C.active = false; frame(p);
         check(d.buffers.isEmpty() && d.pending.isEmpty(), "stop leaked GPU resources"); released();
+
+        int stoppedUpdates = C.metricUpdates;
+        for (int i = 0; i < 100; i++) frame(p);
+        check(C.metricUpdates == stoppedUpdates, "stopped PBO repeatedly published metrics");
 
         C.reset(); d = new Driver(); p = new PboCapture(d); C.start(); frame(p);
         C.active = false; C.start(); frame(p); // An older generation is in flight.

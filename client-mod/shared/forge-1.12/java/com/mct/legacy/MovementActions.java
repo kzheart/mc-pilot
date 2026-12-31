@@ -99,7 +99,7 @@ public final class MovementActions extends LegacyActions {
     }
 
     public void pressForward(long milliseconds) {
-        pressKey(client.gameSettings.keyBindForward.getKeyCode(), milliseconds);
+        pressKey(onClient(() -> client.gameSettings.keyBindForward.getKeyCode()), milliseconds);
     }
 
     public void pressKey(int keyCode, long milliseconds) {
@@ -112,12 +112,15 @@ public final class MovementActions extends LegacyActions {
     public void pressMovementKeys(boolean forward, boolean back, boolean left, boolean right, boolean jump, boolean sneak, long milliseconds) {
         Scope scope = TemporaryInputs.open();
         try {
-            if (forward) TemporaryInputs.acquire(scope, client.gameSettings.keyBindForward.getKeyCode());
-            if (back) TemporaryInputs.acquire(scope, client.gameSettings.keyBindBack.getKeyCode());
-            if (left) TemporaryInputs.acquire(scope, client.gameSettings.keyBindLeft.getKeyCode());
-            if (right) TemporaryInputs.acquire(scope, client.gameSettings.keyBindRight.getKeyCode());
-            if (jump) TemporaryInputs.acquire(scope, client.gameSettings.keyBindJump.getKeyCode());
-            if (sneak) TemporaryInputs.acquire(scope, client.gameSettings.keyBindSneak.getKeyCode());
+            onClient(() -> {
+                if (forward) TemporaryInputs.acquire(scope, client.gameSettings.keyBindForward.getKeyCode());
+                if (back) TemporaryInputs.acquire(scope, client.gameSettings.keyBindBack.getKeyCode());
+                if (left) TemporaryInputs.acquire(scope, client.gameSettings.keyBindLeft.getKeyCode());
+                if (right) TemporaryInputs.acquire(scope, client.gameSettings.keyBindRight.getKeyCode());
+                if (jump) TemporaryInputs.acquire(scope, client.gameSettings.keyBindJump.getKeyCode());
+                if (sneak) TemporaryInputs.acquire(scope, client.gameSettings.keyBindSneak.getKeyCode());
+                return true;
+            });
             MainThread.sleep(milliseconds);
         } finally { TemporaryInputs.close(scope); }
     }
@@ -203,7 +206,7 @@ public final class MovementActions extends LegacyActions {
     private Map<String, Object> moveDirection(JsonObject params) {
         String direction = Params.requireString(params, "direction");
         double blocks = Params.requireDouble(params, "blocks");
-        int keyCode = directionKeyCode(direction);
+        int keyCode = onClient(() -> directionKeyCode(direction));
         double[] start = onClient(() -> {
             EntityPlayerSP player = requirePlayer();
             return new double[] {player.posX, player.posY, player.posZ};

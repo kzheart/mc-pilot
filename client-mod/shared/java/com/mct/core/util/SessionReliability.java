@@ -3,15 +3,16 @@ package com.mct.core.util;
 import com.mct.core.state.ClientStateTracker;
 import com.mct.version.ClientVersionModulesHolder;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.DisconnectedScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
-import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
 import net.minecraft.client.network.ServerAddress;
 
 public final class SessionReliability {
 
-    private static int reconnectAttempts;
-    private static long lastReconnectAttemptAt;
+    private static volatile int reconnectAttempts;
+    private static volatile long lastReconnectAttemptAt;
 
     private SessionReliability() {}
 
@@ -53,27 +54,16 @@ public final class SessionReliability {
     }
 
     public static String disconnectReason(MinecraftClient client) {
-        MapLikeScreen screen = MapLikeScreen.from(client.currentScreen);
-        if (screen == null || !screen.isDisconnectLike()) {
-            return "";
-        }
-        return screen.title;
+        Screen screen = client.currentScreen;
+        return screen instanceof DisconnectedScreen && screen.getTitle() != null ? screen.getTitle().getString() : "";
     }
 
     public static String screenCategory(MinecraftClient client) {
-        MapLikeScreen screen = MapLikeScreen.from(client.currentScreen);
-        if (screen == null) {
-            return "game";
-        }
-        if (screen.isDisconnectLike()) {
-            return "disconnected";
-        }
-        if (screen.isTitleLike()) {
-            return "title";
-        }
-        if (screen.className.contains("MultiplayerScreen") || screen.title.toLowerCase(java.util.Locale.ROOT).contains("multiplayer")) {
-            return "multiplayer";
-        }
+        Screen screen = client.currentScreen;
+        if (screen == null) return "game";
+        if (screen instanceof DisconnectedScreen) return "disconnected";
+        if (screen instanceof TitleScreen) return "title";
+        if (screen instanceof MultiplayerScreen) return "multiplayer";
         return "screen";
     }
 
@@ -90,40 +80,6 @@ public final class SessionReliability {
     }
 
     private static boolean isReconnectableScreen(Screen screen) {
-        MapLikeScreen mapped = MapLikeScreen.from(screen);
-        return mapped != null && (mapped.isDisconnectLike() || mapped.isTitleLike() || mapped.className.contains("MultiplayerScreen"));
-    }
-
-    private static final class MapLikeScreen {
-        final String className;
-        final String title;
-
-        private MapLikeScreen(String className, String title) {
-            this.className = className;
-            this.title = title;
-        }
-
-        static MapLikeScreen from(Screen screen) {
-            if (screen == null) {
-                return null;
-            }
-            String className = screen.getClass().getName();
-            String title = screen.getTitle() != null ? screen.getTitle().getString() : "";
-            return new MapLikeScreen(className, title);
-        }
-
-        boolean isDisconnectLike() {
-            String lowerTitle = title.toLowerCase(java.util.Locale.ROOT);
-            return className.contains("DisconnectedScreen")
-                || className.contains("DisconnectScreen")
-                || lowerTitle.contains("disconnect")
-                || lowerTitle.contains("failed to connect")
-                || lowerTitle.contains("连接失败")
-                || lowerTitle.contains("断开");
-        }
-
-        boolean isTitleLike() {
-            return className.contains("TitleScreen");
-        }
+        return screen instanceof DisconnectedScreen || screen instanceof TitleScreen || screen instanceof MultiplayerScreen;
     }
 }

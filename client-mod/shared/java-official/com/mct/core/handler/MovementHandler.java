@@ -143,29 +143,30 @@ public final class MovementHandler extends ActionHandler {
                 stalledSteps = 0;
                 continue;
             }
-            inputHandler.pressMovementKey(client.options.keyUp, (long) (MOVE_STEP_SECONDS * 1000.0D));
+            inputHandler.pressMovementKey(() -> client.options.keyUp, (long) (MOVE_STEP_SECONDS * 1000.0D));
         }
 
-        LocalPlayer player = runOnClientThread(this::requirePlayer);
-        return com.mct.core.util.MctMaps.mapOf(
-            "arrived", false,
-            "finalPos", runOnClientThread(() -> positionMap(requirePlayer())),
-            "distance", ClientVersionModulesHolder.get().compatibility().getPlayerPos(player).distanceTo(target)
-        );
+        return runOnClientThread(() -> {
+            LocalPlayer player = requirePlayer();
+            return com.mct.core.util.MctMaps.mapOf(
+                "arrived", false,
+                "finalPos", positionMap(player),
+                "distance", ClientVersionModulesHolder.get().compatibility().getPlayerPos(player).distanceTo(target)
+            );
+        });
     }
 
     private Map<String, Object> moveDirection(Map<String, Object> params) {
         String direction = getString(params, "direction");
         double blocks = getDouble(params, "blocks");
-        LocalPlayer player = requirePlayer();
-        Vec3 start = ClientVersionModulesHolder.get().compatibility().getPlayerPos(player);
+        Vec3 start = runOnClientThread(() -> ClientVersionModulesHolder.get().compatibility().getPlayerPos(requirePlayer()));
         long deadline = System.currentTimeMillis() + (long) (Math.max(1.5D, Math.abs(blocks) * 2.0D) * 1000.0D);
         while (System.currentTimeMillis() < deadline) {
             double moved = runOnClientThread(() -> ClientVersionModulesHolder.get().compatibility().getPlayerPos(requirePlayer()).distanceTo(start));
             if (moved >= Math.abs(blocks) - 0.15D) {
                 break;
             }
-            inputHandler.pressMovementKey(directionKey(direction), (long) (MOVE_STEP_SECONDS * 1000.0D));
+            inputHandler.pressMovementKey(() -> directionKey(direction), (long) (MOVE_STEP_SECONDS * 1000.0D));
         }
         return runOnClientThread(() -> com.mct.core.util.MctMaps.mapOf("newPos", positionMap(requirePlayer())));
     }

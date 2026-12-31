@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readdirSync, statSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -76,4 +76,26 @@ test("a download killed while writing is not reused as a cached mod", async (t) 
   );
   assert.equal(result.source, "github-release");
   assert.equal(await readFile(target, "utf8"), "restored-mod");
+});
+
+test("a local build cache write failure never falls back to a stale jar or download", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "mct-cache-error-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cache = new CacheManager(path.join(root, "cache"));
+  const file = "mct-client-mod-fabric-1.20.4.jar";
+  const libs = path.join(root, "client-mod", "version-1.20.4", "build", "libs");
+  await mkdir(libs, { recursive: true });
+  await writeFile(path.join(libs, file), "local");
+  // A directory in the target file's place makes atomic rename fail even as root.
+  await mkdir(cache.getModFile(file), { recursive: true });
+  let downloaded = false;
+  await assert.rejects(
+    resolveArtifact(root, variant, cache, async () => {
+      downloaded = true;
+      return new Response("remote");
+    }),
+    (error: NodeJS.ErrnoException) => error.syscall === "rename",
+  );
+  assert.equal(downloaded, false);
+  assert.deepEqual(readdirSync(path.dirname(cache.getModFile(file))), [file]);
 });

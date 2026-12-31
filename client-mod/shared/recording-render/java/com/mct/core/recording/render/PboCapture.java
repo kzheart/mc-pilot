@@ -30,6 +30,8 @@ public final class PboCapture {
 
     public void onFrame(Path directory, int framebuffer, int width, int height, int fps) {
         controller.updateSource(directory, width, height, fps);
+        // Keep draining the last outstanding fences, but bypass even the metrics finally when idle.
+        if (allocatedBytes == 0 && !controller.isRecording()) return;
         Capture attempted = null;
         try {
             long now = System.nanoTime();
@@ -82,13 +84,16 @@ public final class PboCapture {
             else controller.signalFailure("Framebuffer readback failed: " + failure);
             close();
         } finally {
-            boolean pending = false;
-            for (Slot slot : slots) pending |= slot.capture != null;
-            controller.updateReadbackAllocated(slots[0].buffer != 0 || slots[1].buffer != 0);
-            controller.updateRendererMetrics("minecraft-final-framebuffer-pbo", pending, busyDrops,
-                copies == 0 ? 0.0 : copyNanos / (double) copies / 1_000_000.0,
-                maxCopyNanos / 1_000_000.0);
+            if (allocatedBytes != 0) publishMetrics();
         }
+    }
+    private void publishMetrics() {
+        boolean pending = false;
+        for (Slot slot : slots) pending |= slot.capture != null;
+        controller.updateReadbackAllocated(slots[0].buffer != 0 || slots[1].buffer != 0);
+        controller.updateRendererMetrics("minecraft-final-framebuffer-pbo", pending, busyDrops,
+            copies == 0 ? 0.0 : copyNanos / (double) copies / 1_000_000.0,
+            maxCopyNanos / 1_000_000.0);
     }
     private void clear(Slot slot) {
         Object fence = slot.fence; slot.fence = null;
@@ -105,8 +110,6 @@ public final class PboCapture {
             catch (Throwable ignored) { /* The context owns any remaining native allocation. */ }
         }
         allocatedBytes = 0;
-        controller.updateReadbackAllocated(false);
-        controller.updateRendererMetrics("minecraft-final-framebuffer-pbo", false, busyDrops,
-            copies == 0 ? 0.0 : copyNanos / (double) copies / 1_000_000.0, maxCopyNanos / 1_000_000.0);
+        publishMetrics();
     }
 }

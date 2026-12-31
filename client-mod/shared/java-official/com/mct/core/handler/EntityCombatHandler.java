@@ -138,7 +138,7 @@ public final class EntityCombatHandler extends ActionHandler {
     }
 
     private Map<String, Object> steerEntity(Map<String, Object> params) {
-        if (!requirePlayer().isPassenger()) {
+        if (!runOnClientThread(() -> requirePlayer().isPassenger())) {
             throw new ActionException("INVALID_STATE");
         }
         boolean forward = getDouble(params, "forward", 0.0D) > 0.0D;

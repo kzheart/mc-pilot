@@ -19,11 +19,12 @@ public final class RecordingController {
     public boolean active;
     public int generation, acquired, submitted, released, failures;
     public boolean readbackPending;
+    public int metricUpdates;
     public long busyDrops;
     public final List<Long> submittedTimes = new ArrayList<Long>();
     public final List<Capture> captures = new ArrayList<Capture>();
     public void reset() {
-        active = false; generation = 0; acquired = submitted = released = failures = 0;
+        active = false; metricUpdates = 0; generation = 0; acquired = submitted = released = failures = 0;
         submittedTimes.clear(); captures.clear();
     }
     public void start() { active = true; generation++; }
@@ -47,6 +48,6 @@ public final class RecordingController {
     public boolean allocated;
     public void updateReadbackAllocated(boolean value) { allocated = value; }
     public void updateRendererMetrics(String backend, boolean pending, long drops, double average, double maximum) {
-        readbackPending = pending; busyDrops = drops;
+        metricUpdates++; readbackPending = pending; busyDrops = drops;
     }
 }

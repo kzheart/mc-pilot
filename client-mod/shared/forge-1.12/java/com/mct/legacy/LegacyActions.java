@@ -24,10 +24,16 @@ public abstract class LegacyActions implements ActionRouter.Handler {
         return MainThread.call(callable);
     }
 
+    private static void checkInterrupted() {
+        if (Thread.currentThread().isInterrupted()) throw new LegacyActionException("TIMEOUT");
+    }
+
     protected <T> T pollOnClient(double timeoutSeconds, Callable<T> supplier, Check<T> done, String timeoutCode) {
         long deadline = System.currentTimeMillis() + (long) (timeoutSeconds * 1000.0D);
+        checkInterrupted();
         while (System.currentTimeMillis() < deadline) {
             T latest = onClient(supplier);
+            checkInterrupted();
             if (done.done(latest)) {
                 return latest;
             }
@@ -39,8 +45,10 @@ public abstract class LegacyActions implements ActionRouter.Handler {
     protected <T> T pollUntil(double timeoutSeconds, Callable<T> supplier, Check<T> done) {
         long deadline = System.currentTimeMillis() + (long) (timeoutSeconds * 1000.0D);
         T latest = null;
+        checkInterrupted();
         while (System.currentTimeMillis() < deadline) {
             latest = onClient(supplier);
+            checkInterrupted();
             if (done.done(latest)) {
                 return latest;
             }

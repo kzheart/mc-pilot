@@ -34,7 +34,7 @@ public final class ClientStateTracker {
         return INSTANCE;
     }
 
-    public synchronized void recordChat(Component message) {
+    public void recordChat(Component message) {
         String plain = message.getString();
         java.util.regex.Matcher matcher = CHAT_SENDER_PATTERN.matcher(plain);
         String sender = matcher.matches() ? matcher.group(1) : null;
@@ -131,7 +131,7 @@ public final class ClientStateTracker {
         return resourcePackState.snapshot();
     }
 
-    public synchronized void recordDeath(String deathMessage, double x, double y, double z) {
+    public void recordDeath(String deathMessage, double x, double y, double z) {
         append(
             deathRecords,
             new DeathRecord(Instant.now().toEpochMilli(), deathMessage, x, y, z),
@@ -153,7 +153,7 @@ public final class ClientStateTracker {
         return deathRecords.size();
     }
 
-    private <T> void append(Deque<T> deque, T value, int maxSize) {
+    private synchronized <T> void append(Deque<T> deque, T value, int maxSize) {
         if (deque.size() >= maxSize) {
             deque.removeFirst();
         }
