@@ -58,10 +58,13 @@ public final class TemporaryInputLeases {
     }
 
     /** Reserves bounded cleanup capacity before any physical input can be changed. */
-    public Scope openScope() {
+    public Scope openScope() { return openScope(null); }
+
+    /** The optional identity tag lets an adapter query only its own pending cleanup. */
+    public Scope openScope(Object tag) {
         synchronized (scopeCreationLock) {
             if (scopeCount.get() >= maxScopes) throw new RejectedExecutionException("Temporary input scopes are full");
-            Scope scope = new Scope();
+            Scope scope = new Scope(tag);
             scopeCount.incrementAndGet();
             scopes.add(scope);
             return scope;
@@ -199,6 +202,14 @@ public final class TemporaryInputLeases {
         if (scope.owner != this) throw new IllegalArgumentException("Scope belongs to another lease registry");
     }
 
+    /** Includes closed scopes until the game thread successfully drains them. */
+    public int retainedScopesFor(Object tag) {
+        Objects.requireNonNull(tag, "tag");
+        int count = 0;
+        for (Scope scope : scopes) if (scope.tag == tag) count++;
+        return count;
+    }
+
     int retainedScopes() { return scopeCount.get(); }
     int trackedControls() { return controls.size(); }
 
@@ -207,7 +218,8 @@ public final class TemporaryInputLeases {
         private final AtomicBoolean closed = new AtomicBoolean();
         private final Map<Object, Acquisition> acquisitions = new LinkedHashMap<>();
 
-        private Scope() {}
+        private final Object tag;
+        private Scope(Object tag) { this.tag = tag; }
         public boolean isClosed() { return closed.get(); }
         /** Nonblocking, idempotent and safe with the worker's interrupt flag set. */
         @Override public void close() { closed.set(true); }

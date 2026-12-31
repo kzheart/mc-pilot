@@ -7,6 +7,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.IntSupplier;
 
 /** Session ownership and simulation are serialized. Only the play worker waits, outside the lock. */
 public final class MotionController {
@@ -22,6 +23,20 @@ public final class MotionController {
     private volatile Session active;
     private Map<String, Object> lastResult;
     private Runnable onAsyncCancel;
+    private IntSupplier leaseCounter;
+
+    synchronized void setLeaseCounter(IntSupplier counter) { leaseCounter = counter; }
+
+    // A worker can close a scope before the game thread drains it. Re-sample on
+    // status instead of caching the pending count returned by an immediate stop.
+    private Map<String, Object> withCleanup(Map<String, Object> report) {
+        if (leaseCounter == null) return report;
+        Map<Object, Object> cleanup = new LinkedHashMap<>((Map<?, ?>) report.get("inputCleanup"));
+        cleanup.put("residualLeases", leaseCounter.getAsInt());
+        Map<String, Object> result = new LinkedHashMap<>(report);
+        result.put("inputCleanup", Collections.unmodifiableMap(cleanup));
+        return Collections.unmodifiableMap(result);
+    }
 
     public static MotionController getInstance() { return INSTANCE; }
 
@@ -100,7 +115,7 @@ public final class MotionController {
 
     private synchronized Map<String, Object> status() {
         if (active != null) return active.engine.report();
-        if (lastResult != null) return lastResult;
+        if (lastResult != null) return withCleanup(lastResult);
         Map<String, Object> idle = new LinkedHashMap<>();
         idle.put("supported", true);
         idle.put("active", false);
@@ -175,7 +190,7 @@ public final class MotionController {
             if (lastResult.containsKey("code") && onAsyncCancel != null) onAsyncCancel.run();
         } finally {
             active = null;
-            session.result.complete(report);
+            session.result.complete(withCleanup(report));
         }
     }
 }

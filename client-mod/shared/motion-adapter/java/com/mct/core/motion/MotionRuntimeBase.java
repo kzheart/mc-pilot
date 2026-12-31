@@ -20,6 +20,7 @@ public abstract class MotionRuntimeBase<C> {
 
     protected MotionRuntimeBase() {
         controller.setOnAsyncCancel(ledger::markAllClosedAsync);
+        controller.setLeaseCounter(ledger::residualLeases);
     }
 
     public final void bindInput(InputHandler handler) { input = handler; }

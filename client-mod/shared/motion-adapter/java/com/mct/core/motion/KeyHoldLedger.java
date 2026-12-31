@@ -29,11 +29,13 @@ final class KeyHoldLedger {
         if (drain) leases.drainClosed();
         for (MoveKey key : desired) {
             if (held.containsKey(key)) continue;
-            Scope scope = leases.openScope();
+            Scope scope = leases.openScope(this);
             held.put(key, scope);
             acquire.accept(scope, key);
         }
     }
+
+    int residualLeases() { return leases.retainedScopesFor(this); }
 
     void markAllClosedAsync() {
         for (Scope scope : held.values()) scope.close();

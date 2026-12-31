@@ -39,8 +39,10 @@ public final class KeyHoldLedgerTest {
         worker.join(1000);
         assert !worker.isAlive() && forward.isClosed() && scopes.get(JUMP).isClosed();
         assert writes.size() == 2;
+        assert ledger.residualLeases() == 2 : "closed scopes still await the game thread";
         assert ledger.releaseAll().containsAll(Arrays.asList("jump", "forward"));
         assert writes.equals(Arrays.asList("FORWARD=true", "JUMP=true", "JUMP=false")) : writes;
+        assert ledger.residualLeases() == 0 : "ignore unrelated leases";
         other.close();
         leases.drainClosed();
         assert writes.get(3).equals("FORWARD=false");
@@ -50,6 +52,7 @@ public final class KeyHoldLedgerTest {
         ledger.markAllClosedAsync();
         ledger.reconcile(EnumSet.of(FORWARD));
         assert !scopes.get(FORWARD).isClosed();
+        assert ledger.residualLeases() == 1;
         assert ledger.releaseAll().equals(Arrays.asList("forward"));
         assert !writes.contains("SNEAK=false") && leases.cleanupFailureCount() == 0;
         System.out.println("KeyHoldLedgerTest passed");

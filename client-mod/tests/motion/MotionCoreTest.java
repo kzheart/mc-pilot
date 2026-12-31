@@ -518,6 +518,8 @@ public final class MotionCoreTest {
         final MotionController c = MotionController.getInstance();
         AtomicInteger closed = new AtomicInteger();
         c.setOnAsyncCancel(closed::incrementAndGet);
+        AtomicInteger residual = new AtomicInteger(1);
+        c.setLeaseCounter(residual::get);
         check("idle".equals(c.handle("motion.status", null).get("state")), "idle");
         for (int round = 0; round < 3; round++) {
             AtomicReference<Object> result = new AtomicReference<>();
@@ -543,7 +545,13 @@ public final class MotionCoreTest {
             c.handle("motion.stop", map("runId", "unrelated"));
             check(c.isActive(), "foreign run id");
             if (round == 0) {
-                c.handle("motion.stop", map("runId", "test"));
+                Map<?, ?> stop = c.handle("motion.stop", map("runId", "test"));
+                check(Integer.valueOf(1).equals(((Map<?, ?>) stop.get("inputCleanup")).get("residualLeases")),
+                        "stop reports pending cleanup");
+                residual.set(0);
+                Map<?, ?> status = c.handle("motion.status", null);
+                check(Integer.valueOf(0).equals(((Map<?, ?>) status.get("inputCleanup")).get("residualLeases")),
+                        "status reflects a subsequent drain");
                 c.handle("motion.stop", map("runId", "test"));
             } else if (round == 1) {
                 worker.interrupt();
@@ -573,5 +581,6 @@ public final class MotionCoreTest {
         }
         check(closed.get() == 3, "deadline cleanup");
         c.setOnAsyncCancel(null);
+        c.setLeaseCounter(null);
     }
 }
