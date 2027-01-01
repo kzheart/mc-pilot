@@ -28,4 +28,4 @@ guard and its tests.
 
 ## Native recording contract
 
-`recording.start`, `recording.stop`, `recording.status`, and `recording.list` are control-only actions, available without joining a world. The `recording` object in `actions.json` defines capability fields, defaults, bounds and finalization semantics and is retained by `mct schema`. Capture is game-owned native framebuffer capture; no video data or arbitrary executable/output-path controls cross WebSocket. See [recording](../docs/recording.md) for setup and artifact review.
+`recording.start`, `recording.stop`, `recording.status`, and `recording.list` are control-only actions, available without joining a world. The `recording` object in `actions.json` defines capability fields, defaults, bounds and finalization semantics and is retained by `mct schema`. Capture is game-owned native framebuffer capture; no video data or arbitrary executable/output-path controls cross WebSocket.

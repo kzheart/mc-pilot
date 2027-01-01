@@ -100,8 +100,7 @@ for `wait-ready`. Older Yarn adapters and Forge 1.12.2 report
 `unverified`, never fabricated as `loaded`, because its vanilla API does not
 reliably expose reload failure. Actual texture application must be checked
 separately on those adapters. A declared build variant is not a claim that every
-loader combination has passed live testing. See the
-[resource-pack architecture and adapter contract](docs/resourcepack-architecture.md).
+loader combination has passed live testing.
 The automatic-accept default is implemented in the client mod, so it also works
 when launched by an older CLI. Use the matching updated CLI for
 `--resource-pack` overrides and verified download/reload-aware `wait-ready`.
@@ -305,11 +304,11 @@ mct record stop --client <client>                   # wait for MP4 finalization
 mct record view shop-demo --client <client> --probe
 ```
 
-These changes are released in CLI `0.20.0` with matching Mod `0.10.0` artifacts. Follow the [release installation instructions](docs/recording.md#install-the-released-recording-build); upgrading the CLI does not replace the Mod JAR in an existing client.
+These changes are released in CLI `0.20.0` with matching Mod `0.10.0` artifacts; upgrading the CLI does not replace the Mod JAR in an existing client.
 
-An opt-in Minecraft 1.20.1 game-audio prototype adds AAC stereo from the game's actual OpenAL mix. Set the game JVM argument `-Dmct.record.audio=true` **before game startup** and keep game audio unmuted; this does not capture a microphone or system audio. The latest audio and visual hand-feedback demonstration was built and tested on **Fabric 1.20.1 only**. Forge/NeoForge 1.20.1 inherit the source but have not received this audio validation. See [audio setup](docs/recording.md#opt-in-game-audio-prototype-1201) and [validation scope and measured results](docs/recording-validation.md); the earlier 27-variant silent-video validation predates the latest hand/audio changes.
+An opt-in Minecraft 1.20.1 game-audio prototype adds AAC stereo from the game's actual OpenAL mix. Set the game JVM argument `-Dmct.record.audio=true` **before game startup** and keep game audio unmuted; this does not capture a microphone or system audio. The latest audio and visual hand-feedback demonstration was built and tested on **Fabric 1.20.1 only**. Forge/NeoForge 1.20.1 inherit the source but have not received this audio validation; the earlier 27-variant silent-video validation predates the latest hand/audio changes.
 
-Use `mct client launch <client> --width 1920 --height 1080` to request that window size explicitly; HiDPI framebuffer dimensions can differ. Configure an existing encoder with `--record-ffmpeg /path/to/ffmpeg`. Files live in the selected client's `gameDir/recordings`, and existing names are never overwritten. Check `finalized`, `capturedFps`, dropped/duplicate counts, and the returned `outputPath`; a 30 fps container alone does not prove 30 distinct captured frames per second. See [recording setup, limits and review](docs/recording.md).
+Use `mct client launch <client> --width 1920 --height 1080` to request that window size explicitly; HiDPI framebuffer dimensions can differ. Configure an existing encoder with `--record-ffmpeg /path/to/ffmpeg`. Files live in the selected client's `gameDir/recordings`, and existing names are never overwritten. Check `finalized`, `capturedFps`, dropped/duplicate counts, and the returned `outputPath`; a 30 fps container alone does not prove 30 distinct captured frames per second.
 
 ### Screenshot tuning
 

@@ -13,6 +13,5 @@ failure, and bounded close before native device destruction.
 
 The generated tone is a test fixture, never the demonstration soundtrack. These
 tests do not establish live Minecraft integration, physical speaker output,
-subjective listening quality, or macOS/Windows support. See
-[the validation report](../../../docs/recording-validation.md) for separate
-real-game sample evidence.
+subjective listening quality, or macOS/Windows support; real-game sample
+evidence must be validated separately.
