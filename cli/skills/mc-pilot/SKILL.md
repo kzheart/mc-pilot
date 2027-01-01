@@ -320,6 +320,22 @@ mct image bbox <image.png>
 mct image locate-template <screenshot.png> <template.png> --expected <x,y,w,h>
 ```
 
+### Natural first-person motion (`mct motion`)
+
+Use `mct motion` when a test or recording needs realistic first-person movement, smooth camera turns, overlapping actions (walk + look), decoupled side-glances, crosshair-verified vanilla interaction, or smooth GUI cursor glides instead of instant snaps:
+
+```bash
+mct motion status --client <client>
+mct motion play shot.json --dry-run                 # offline schema & track-conflict check
+mct motion play shot.json --style casual --trace ./trace.json --client <client>
+mct motion stop [runId] --client <client>
+```
+
+- Tracks (`CAMERA`, `MOVEMENT`, `INTERACTION`, `GUI_CURSOR`) cannot conflict within the same `parallel` stage.
+- Supported actions: `look` (point/entity/angles + optional `follow`), `hold` (continuous keys), `walk` (world waypoints decoupled from camera), `wait`, `use` (waits for consecutive vanilla crosshair hits before real `doItemUse`, never replays on unknown outcome), and `cursor` (smooth GUI arc + dwell + click).
+- Styles: `casual`, `explore`, `combat`, `showcase`. While active, mutating commands (`look.*`/`move.*`/`input.*`/`entity.interact`) fail fast with `MOTION_ACTIVE`, while queries and `record.*` run concurrently.
+- Supported on all modern Yarn (`1.18.2`–`1.21.11`) and official (`26.1`–`26.2`) mods; Forge `1.12.2` returns `MOTION_UNSUPPORTED` explicitly.
+
 ### Native video evidence
 
 For a requested recording or a test whose timing/motion needs video, use the mod recorder:

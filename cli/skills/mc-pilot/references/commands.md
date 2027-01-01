@@ -283,6 +283,18 @@ mct wait --until-on-ground --timeout <seconds>
 | `keys-down` | Get currently held keys | |
 
 
+## motion — Natural first-person motion plans
+
+Play frame- and tick-driven multi-track motion sequences inside the client mod without per-step LLM round-trip pauses.
+
+| Subcommand | Description | Key Options |
+|---|---|---|
+| `play <file\|->` | Validate and execute a JSON motion plan (blocking until done/aborted) | `--style <casual\|explore\|combat\|showcase>`, `--dry-run`, `--trace <path>`, `--timeout <s>` |
+| `status` | Inspect motion support, active run state, or last run telemetry | |
+| `stop [runId]` | Cancel active run (or only if `runId` matches) and release held keys | |
+
+Supported step actions: `look` (target `point`/`entity`/`angles`, `follow`), `hold` (continuous keys), `walk` (world `waypoints` decoupled from view), `wait`, `use` (requires consecutive vanilla crosshair hits before single `doItemUse`), `cursor` (GUI coordinates or `slot`, `dwellMs`, `click`). Parallel groups reject duplicate tracks (`CAMERA`/`MOVEMENT`/`INTERACTION`/`GUI_CURSOR`).
+
 ## record — Native mod video recording
 
 All commands target the selected running client (`--client`, profile or default); no project or joined world is required. Default output is silent H.264 MP4 from native render-frame pixels, never OS capture.
